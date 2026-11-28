@@ -245,7 +245,24 @@ def cmd_generate(a):
                 rx = dict(r, avoid_classes=sorted(taken_classes), avoid_types=sorted(prev_types | taken_types),
                           recent_types=recent_types, taken_slots=sorted(taken_slots), _history=hist)
                 if r.get("label") in ("nightly", "bonus") and r.get("slot"):
-                    donor, cl = pipeline.plan_weapon(ctx, rng, r["slot"], hist, taken_classes, failed_models)
+                    donor = None
+                    # cross-slot roll (user 2026-11-28: "fairly often but not too often"): a donor
+                    # from another slot that works natively in this one
+                    if rng.random() < c.get("cross_slot", 0.4):
+                        try:
+                            donor, cl = pipeline.plan_weapon(ctx, rng, r["slot"], hist, taken_classes,
+                                                             failed_models, cross=True)
+                            ic_x = dict(pipeline.cross_fits(ctx, donor, r["slot"]))[cl]
+                            # its weapon type rolled in the last 2 days -> a normal roll instead
+                            # (40% / 2 days ~ 12-13% of weapons cross; shotgun share unchanged)
+                            if hist.age("item_class", ic_x) < c.get("cross_slot_type_cooldown", 2):
+                                donor = None             # its weapon type is cooling down: a normal roll
+                            else:
+                                rx["cross_slot"] = r["slot"]
+                        except RuntimeError:             # nothing crosses into this slot (melee)
+                            donor = None
+                    if donor is None:
+                        donor, cl = pipeline.plan_weapon(ctx, rng, r["slot"], hist, taken_classes, failed_models)
                     rx.update(donor=donor, **{"class": cl})
                     print("plan", r["slot"], cl, donor["src"], donor["id"], donor["kv"].get("item_class"),
                           VR.model_key(donor["mp"]))

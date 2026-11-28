@@ -62,7 +62,12 @@ per donor. Each recolour of the same model is pushed away from that model's earl
    * **Who can get it.** A class may receive the weapon only if all three checks pass: the client's
      slot keys still work (weapon bucket), the class can taunt with it, and its player model has
      the weapon's third-person activity set (schema `anim_slot`, else the weapon script's
-     `WeaponType`), so it never T-poses.
+     `WeaponType`), so it never T-poses. Off-class weapons are normal; the class balance decides.
+     Revolvers outside Spy get the Six-Shooter treatment (`bucket` 1 + `anim_slot` SECONDARY).
+   * **Cross-slot roll** (`cross_slot`, default 0.4, skipped when that weapon type rolled in the
+     last `cross_slot_type_cooldown` days, about 1 weapon in 8): a donor goes into another slot
+     where its own item class works natively for the class, e.g. an Engineer's primary shotgun as
+     a Soldier secondary, using its natural animation set there.
    * **Base behaviour.** The donor's own attributes (pellets, clip override, fire rate…) are
      carried over as hidden CustomSlop attribute definitions, so the weapon fires like its origin.
      The rolled stats are tweaks on top.

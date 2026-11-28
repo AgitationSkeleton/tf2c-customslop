@@ -981,54 +981,92 @@ def pick_donor(rng, pool, recipe):
     return cand[int(rng.choices(range(len(cand)), weights=wts)[0])]
 
 
+REVOLVERS = {"tf_weapon_revolver", "tf_weapon_revolver_secondary"}
+
+
+def fits(ctx, donor, slot, ics, own_slot=True):
+    """[(class, item_class, schema keys)] for giving `donor` to a class in loadout `slot` as one of
+    `ics` (its own item class / behaviour twins), checked per class:
+      - slot rule: the weapon's bucket = the class's stock weapon bucket in that slot (slot keys work)
+      - taunt rule: the class can taunt with it
+      - third-person rule: the class's player model has the weapon's activity set (no T-pose)
+    Revolvers (user 2026-11-28: "revolvers cause issues unless handled like merc's six-shooter"):
+    their script bucket is Spy's; for every other class they get tf2cc's Six-Shooter keys,
+    "bucket" "1" + "anim_slot" "SECONDARY", and are checked against those."""
+    # in another slot the donor's own anim_slot would be wrong (a primary shotgun held as a secondary
+    # would keep the primary pose): cross-slot weapons use the entity's own WeaponType role
+    anim_slot = donor["kv"].get("anim_slot") if own_slot else None
+    res = []
+    for c in CLASSES:
+        if slot not in CLASS_SLOTS[c]:
+            continue
+        for ic in ics:
+            if ic in REVOLVERS and c != "Spy":
+                keys = {"bucket": "1", "anim_slot": "SECONDARY"}
+                ok = (slot == "secondary" and 1 in slotrule.stock_buckets(c, "secondary")
+                      and taunts.ok(ctx.fs, c, ic) and VR.anim_ok(ctx.fs, c, ic, "SECONDARY"))
+            else:
+                keys = {"anim_slot": anim_slot} if anim_slot else {}
+                ok = (slotrule.ok(c, ic, slot) and taunts.ok(ctx.fs, c, ic)
+                      and VR.anim_ok(ctx.fs, c, ic, anim_slot))
+            if ok:
+                res.append((c, ic, keys))
+                break
+    return res
+
+
 def eligible(ctx, donor):
-    """[(class, item_class)] this donor can be given to (user 2026-11-28): in the donor's OWN slot,
-    as the donor's own item class or a behaviour twin (varietyrules.twins: per-class shotguns /
-    pistols, generic melee), passing the slot rule (client slot keys), the taunt rule and the
-    third-person animation rule (the class's player model has the weapon's activity set, so it
-    never T-poses). Arms are not a limit: TF2C's c_model arms fit every class. Cached per donor."""
-    key = "_elig"
-    if key in donor:
-        return donor[key]
+    """[(class, item_class)] this donor can be given to in its OWN slot (user 2026-11-28: "own slot
+    always", off-class often): its own item class or a behaviour twin (varietyrules.twins), else a
+    slot-native carrier that emulates it (tf2cc's method), passing fits(). Arms are not a limit:
+    TF2C's c_model arms fit every class. Cached per donor; schema keys in donor["_keys"]."""
+    if "_elig" in donor:
+        return donor["_elig"]
     slot, ic0 = donor["slot"], donor["kv"].get("item_class")
-    anim_slot = donor["kv"].get("anim_slot")
-    def scan(ics):
-        res = []
-        for c in CLASSES:
-            if slot not in CLASS_SLOTS[c]:
-                continue
-            for ic in ics:
-                if slotrule.ok(c, ic, slot) and taunts.ok(ctx.fs, c, ic) and VR.anim_ok(ctx.fs, c, ic, anim_slot):
-                    res.append((c, ic))
-                    break
-        return res
-    out = scan(VR.twins(ic0))
+    out = fits(ctx, donor, slot, VR.twins(ic0))
     carrier = VR.CARRIERS.get((donor["fam"], slot))
     if not out and carrier and carrier != ic0:
-        # tf2cc's method (its Assault Rifle / Lightning Gun / Sten): a gun whose own item class no
-        # class accepts in this slot rides on a slot-native carrier (the generic shotgun), and
-        # base_attributes() makes the carrier fire like the donor's own weapon script
-        out = scan(VR.twins(carrier))
+        # a gun whose own item class no class accepts in this slot rides on a slot-native carrier
+        # (the generic shotgun); base_attributes() makes it fire like the donor's own weapon script
+        out = fits(ctx, donor, slot, VR.twins(carrier))
         if out:
             donor["_carrier"] = carrier
-    donor[key] = out
-    return out
+    donor["_keys"] = {(c, slot): k for c, _, k in out}
+    donor["_elig"] = [(c, ic) for c, ic, _ in out]
+    return donor["_elig"]
 
 
-def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=()):
+def cross_fits(ctx, donor, slot):
+    """[(class, item_class)] for the semi-rare CROSS-SLOT roll (user 2026-11-28: "cross-slot option
+    fairly semirare"): the donor in another loadout slot the class has, with its OWN item class or
+    a behaviour twin only (no carrier: it must work natively there - e.g. an Engineer's primary
+    shotgun as a Soldier / Pyro / Heavy secondary), passing the same fits() rules."""
+    if slot == donor["slot"]:
+        return eligible(ctx, donor)
+    cache = donor.setdefault("_cross", {})
+    if slot not in cache:
+        out = fits(ctx, donor, slot, VR.twins(donor["kv"].get("item_class")), own_slot=False)
+        donor.setdefault("_keys", {}).update({(c, slot): k for c, _, k in out})
+        cache[slot] = [(c, ic) for c, ic, _ in out]
+    return cache[slot]
+
+
+def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=(), cross=False):
     """Tonight's (donor, class) for one slot with the long cooldowns (user 2026-11-28):
     class = the eligible class used least in the last COOLDOWN['class_window'] days (not one already
     used tonight when possible; ties: longest unused, then random); donor = one whose model is
     unused for >= COOLDOWN['model'] days (else the longest unused) and whose item class is unused
     for >= COOLDOWN['item_class'] days (else the longest unused), then uniformly random."""
     cd = VR.COOLDOWN
-    pool = [d for d in ctx.donors if d["slot"] == slot and eligible(ctx, d)
+    # cross=True: donors from ANOTHER slot that work natively in this one (cross_fits)
+    el = (lambda d: cross_fits(ctx, d, slot)) if cross else (lambda d: eligible(ctx, d))     # noqa: E731
+    pool = [d for d in ctx.donors if (d["slot"] != slot if cross else d["slot"] == slot) and el(d)
             and VR.model_key(d["mp"]) not in set(avoid_models)]
     if not pool:
-        raise RuntimeError("no eligible donor for slot %s" % slot)
+        raise RuntimeError("no %seligible donor for slot %s" % ("cross-slot " if cross else "", slot))
     by_class = {}
     for d in pool:
-        for c, _ in eligible(ctx, d):
+        for c, _ in el(d):
             by_class.setdefault(c, []).append(d)
     cls = [c for c in by_class if c not in set(avoid_classes)] or list(by_class)
     rank = lambda c: (hist.count("class", c, cd["class_window"]), -min(hist.age("class", c), 10 ** 5))  # noqa: E731
@@ -1036,7 +1074,7 @@ def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=()):
     cl = rng.choice(sorted(c for c in cls if rank(c) == best))
     ds = by_class[cl]
     ds = VR.cooldown_filter(ds, lambda d: hist.age("model", VR.model_key(d["mp"])), cd["model"])
-    ic_of = lambda d: dict(eligible(ctx, d))[cl]                                                        # noqa: E731
+    ic_of = lambda d: dict(el(d))[cl]                                                                   # noqa: E731
     ds = VR.cooldown_filter(ds, lambda d: hist.age("item_class", ic_of(d)), cd["item_class"])
     return ds[rng.randrange(len(ds))], cl
 
@@ -1046,7 +1084,11 @@ def choose_classes(ctx, rng, donor, recipe):
     raises when no class fits. recipe "class" forces the (eligible) class the planner chose."""
     cfg = ctx.cfg
     fam, slot = donor["fam"], donor["slot"]
-    el = eligible(ctx, donor)
+    if recipe.get("cross_slot") and recipe["cross_slot"] != slot:
+        slot = recipe["cross_slot"]
+        el = cross_fits(ctx, donor, slot)
+    else:
+        el = eligible(ctx, donor)
     if not el:
         raise RuntimeError("no class can use %s:%s (%s) in its %s slot" % (donor["src"], donor["id"],
                                                                          donor["kv"].get("item_class"), slot))
@@ -1058,8 +1100,11 @@ def choose_classes(ctx, rng, donor, recipe):
         c = cands[rng.randrange(len(cands))]
     item_class = eld[c]
     classes = {c: "1"}
+    keys = donor.get("_keys", {})
     if recipe.get("multi") or rng.random() < cfg.get("multi", 0.10):
-        extra = [x for x, ic in el if x != c and ic == item_class]
+        # a second class only with the same item class AND the same schema keys (a Spy revolver and
+        # a Six-Shooter-style revolver can't share one item)
+        extra = [x for x, ic in el if x != c and ic == item_class and keys.get((x, slot)) == keys.get((c, slot))]
         for c2 in rng.sample(extra, min(len(extra), recipe.get("multi_n", 1))):
             classes[c2] = "1"
     home = [x for x in donor["classes"] if x in CLASSES]
@@ -1067,7 +1112,8 @@ def choose_classes(ctx, rng, donor, recipe):
     # items have no stock class of their own)
     wrong = c if home and c not in home and donor["src"] not in labels.TF2CC_SRCS else None
     arms_ok = {x: True for x in CLASSES}
-    slot_ok = {x: slotrule.ok(x, item_class, slot) for x in classes}
+    recipe["_item_keys"] = dict(keys.get((c, slot), {}))
+    slot_ok = {x: slotrule.ok(x, item_class, slot) or "bucket" in recipe["_item_keys"] for x in classes}
     return fam, slot, arms_ok, classes, wrong, item_class, slot_ok
 
 
@@ -1257,7 +1303,8 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
     cimg = card.render_card(name, type_line, lines, icon, fonts=ctx.fonts, crisp=ctx.cfg.get("renderer") == "v2")
     cimg.save(os.path.join(out_dir, "card.png"))
     # ---- schema fragment
-    it = emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd, itn=itn, item_class=item_class)
+    it = emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd, itn=itn, item_class=item_class,
+              item_keys=recipe.get("_item_keys"))
     frag = '"%d"\n{\n%s}\n' % (defindex, kv.dump(it, 1))
     own = {n.lower(): dict(integer=False) for n in ctx.attr_registry}
     own["customslop ignite self on attack"] = dict(integer=False)
@@ -1534,7 +1581,8 @@ class _One:
         self.cdmaterials = [cd]
 
 
-def emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd=None, itn=None, item_class=None):
+def emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd=None, itn=None, item_class=None,
+         item_keys=None):
     # never carry Merc / tf2cc-only keys onto a non-Merc item (labels.sanitize)
     d = labels.sanitize(donor["kv"], donor["src"], list(classes))
     it = kv.KV()
@@ -1547,7 +1595,13 @@ def emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd
     for c, s in classes.items():
         ubc.add(c, s)
     it.add("used_by_classes", ubc)
-    for key in ("anim_slot", "attach_to_hands", "flip_viewmodel", "bucket", "item_logname", "item_iconname",
+    # anim_slot / bucket come from fits() for the class it is given to (item_keys), never blindly
+    # from the donor: a Six-Shooter's "bucket 1" on a Spy would collide with his sapper
+    ik = item_keys if item_keys is not None else {k: d.get(k) for k in ("anim_slot",) if d.get(k) is not None}
+    for key in ("anim_slot", "bucket"):
+        if ik.get(key) is not None:
+            it.add(key, ik[key])
+    for key in ("attach_to_hands", "flip_viewmodel", "item_logname", "item_iconname",
                 "mouse_pressed_sound", "drop_sound", "extra_wearable"):
         if d.get(key) is not None:
             it.add(key, d.get(key))
