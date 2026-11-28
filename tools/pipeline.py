@@ -50,6 +50,7 @@ import iconfit as IF  # noqa: E402
 import labels  # noqa: E402
 import relevance  # noqa: E402
 import varietyrules as VR  # noqa: E402
+import tauntrules as TR  # noqa: E402
 import attrscope  # noqa: E402
 import attreffect  # noqa: E402
 import taunts  # noqa: E402
@@ -984,6 +985,18 @@ def pick_donor(rng, pool, recipe):
 REVOLVERS = {"tf_weapon_revolver", "tf_weapon_revolver_secondary"}
 
 
+def taunt_plan(ctx, cls, ic, anim_slot=None):
+    """True = a stock taunt rule exists; a response name = CustomSlop will add an item rule borrowing
+    the class's stock taunt for the weapon's role (tauntrules.py, cfg taunt_rules, default on);
+    None = the class can't taunt with it."""
+    if taunts.ok(ctx.fs, cls, ic):
+        return True
+    if not ctx.cfg.get("taunt_rules", True):
+        return None
+    role = VR.weapon_role(ctx.fs, taunts.entity(ic, cls) or ic, anim_slot)
+    return TR.response_for(ctx.fs, cls, role)
+
+
 def fits(ctx, donor, slot, ics, own_slot=True):
     """[(class, item_class, schema keys)] for giving `donor` to a class in loadout `slot` as one of
     `ics` (its own item class / behaviour twins), checked per class:
@@ -1004,10 +1017,10 @@ def fits(ctx, donor, slot, ics, own_slot=True):
             if ic in REVOLVERS and c != "Spy":
                 keys = {"bucket": "1", "anim_slot": "SECONDARY"}
                 ok = (slot == "secondary" and 1 in slotrule.stock_buckets(c, "secondary")
-                      and taunts.ok(ctx.fs, c, ic) and VR.anim_ok(ctx.fs, c, ic, "SECONDARY"))
+                      and taunt_plan(ctx, c, ic, "SECONDARY") and VR.anim_ok(ctx.fs, c, ic, "SECONDARY"))
             else:
                 keys = {"anim_slot": anim_slot} if anim_slot else {}
-                ok = (slotrule.ok(c, ic, slot) and taunts.ok(ctx.fs, c, ic)
+                ok = (slotrule.ok(c, ic, slot) and taunt_plan(ctx, c, ic, anim_slot)
                       and VR.anim_ok(ctx.fs, c, ic, anim_slot))
             if ok:
                 res.append((c, ic, keys))
@@ -1075,7 +1088,7 @@ def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=(), cross=F
     ds = by_class[cl]
     ds = VR.cooldown_filter(ds, lambda d: hist.age("model", VR.model_key(d["mp"])), cd["model"])
     ic_of = lambda d: dict(el(d))[cl]                                                                   # noqa: E731
-    ds = VR.cooldown_filter(ds, lambda d: hist.age("item_class", ic_of(d)), cd["item_class"])
+    ds = VR.cooldown_filter(ds, lambda d: hist.age("item_class", VR.type_key(ic_of(d))), cd["item_class"])
     return ds[rng.randrange(len(ds))], cl
 
 
@@ -1130,7 +1143,11 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
         pool = [d for d in pool if d["mw"]] or pool
     donor = recipe.get("donor") or pick_donor(rng, pool, recipe)
     fam, slot, arms_ok, classes, wrong, item_class, slot_ok = choose_classes(ctx, rng, donor, recipe)
+    _ik = recipe.get("_item_keys") or {}
     taunt_ok = {c: taunts.ok(ctx.fs, c, item_class) for c in classes}
+    # classes without a stock taunt rule get one at apply time (tauntrules.py): which stock taunt
+    taunt_rule = {c: taunt_plan(ctx, c, item_class, _ik.get("anim_slot")) for c in classes if not taunt_ok[c]}
+    taunt_rule = {c: r for c, r in taunt_rule.items() if isinstance(r, str)}
     recipe = dict(recipe, _base_attrs=base_attributes(ctx, donor))
     attrs = roll_attributes(ctx, rng, fam, slot, recipe, item_class, list(classes))
     ninfo = dict(item_class=donor["kv"].get("item_class"), fam=fam, slot=slot, classes=list(classes), attrs=attrs, wrong=wrong)
@@ -1318,7 +1335,7 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
         raise RuntimeError("label gate failed: %s" % lerrs[:3])
     open(os.path.join(out_dir, "item.txt"), "w", encoding="utf-8").write(frag)
     summary = dict(defindex=defindex, name=name, description=desc, classes=classes, wrong_class=wrong, slot=slot,
-                   item_class=item_class, taunt=taunt_ok, slot_native=slot_ok,
+                   item_class=item_class, taunt=taunt_ok, taunt_rule=taunt_rule, slot_native=slot_ok,
                    family=fam, level=level, type_line=type_line,
                    base=dict(src=donor["src"], id=donor["id"], item_class=donor["kv"].get("item_class"),
                              model_player=donor["mp"], model_world=donor["mw"], credit=donor["credit"]),

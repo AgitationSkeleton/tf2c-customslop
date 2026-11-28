@@ -60,11 +60,20 @@ per donor. Each recolour of the same model is pushed away from that model's earl
      own item class. The only substitutes are exact behaviour twins: the per-class shotgun and
      pistol entities, and the generic swing melees.
    * **Who can get it.** A class may receive the weapon only if all three checks pass: the client's
-     slot keys still work (weapon bucket), the class can taunt with it, and its player model has
+     slot keys still work (weapon bucket), the class can taunt with it (see taunt rules below), and its player model has
      the weapon's third-person activity set (schema `anim_slot`, else the weapon script's
      `WeaponType`), so it never T-poses. Off-class weapons are normal; the class balance decides.
      Revolvers outside Spy get the Six-Shooter treatment (`bucket` 1 + `anim_slot` SECONDARY).
-   * **Cross-slot roll** (`cross_slot`, default 0.4, skipped when that weapon type rolled in the
+   * **Taunt rules** (`tools/tauntrules.py`, `taunt_rules`): TF2C picks a weapon taunt from
+     server-side response rules keyed on the class and the active weapon, and an item without a rule
+     can't taunt at all. For every live CustomSlop weapon and class without a stock rule, apply
+     writes a rule matched on that item's own schema name (`item_name`, as TF2C's own Coilgun rule
+     does), borrowing the class's stock taunt for the weapon's role. It's loaded through CustomSlop's
+     own copy of the stock `response_rules.txt` plus one `#include`, in its own custom folder,
+     rebuilt on every apply. Server-side only, nothing for clients to download; no other item is
+     affected. This makes Jarate, the Holy Bible, the Coilgun, the taser and the Rescue Ranger
+     usable as donors for (almost) any class.
+   * **Cross-slot roll** (`cross_slot`, default 0.2, skipped when that weapon type rolled in the
      last `cross_slot_type_cooldown` days, about 1 weapon in 8): a donor goes into another slot
      where its own item class works natively for the class, e.g. an Engineer's primary shotgun as
      a Soldier secondary, using its natural animation set there.

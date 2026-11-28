@@ -43,6 +43,11 @@ TWINS = [
 ]
 
 
+def type_key(item_class):
+    """One cooldown key per behaviour (all per-class shotguns are one weapon type)."""
+    return min(twins(item_class))
+
+
 def twins(item_class):
     """Item classes that behave like `item_class`, its own first (then a stable order)."""
     ic = (item_class or "").lower()
@@ -217,7 +222,7 @@ class History:
     def add_weapon(self, model_path, item_class, classes, attrs, when=None):
         self.add("model", model_key(model_path), when)
         if item_class:
-            self.add("item_class", item_class.lower(), when)
+            self.add("item_class", type_key(item_class), when)
         for c in classes or ():
             self.add("class", c, when)
         for a in attrs or ():

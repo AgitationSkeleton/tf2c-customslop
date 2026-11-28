@@ -426,6 +426,27 @@ def apply(server_root, dry=False, fail_after=None, budget=180, verify_only=False
             for p in w["assets"]:
                 if p not in pending_unpublished(w):
                     plan["%s/%s" % (ASSET_DIR, p)] = os.path.join(ROOT, w["dir"], "files", p)
+        # taunt rules for classes without a stock rule for their CustomSlop weapon (tauntrules.py):
+        # server-side talker files in CustomSlop's own custom folder, rebuilt from the live set and
+        # the installed stock response_rules.txt on every apply
+        import tauntrules as TR
+        entries = []
+        for w in live:
+            try:
+                tr = json.load(open(os.path.join(ROOT, w["dir"], "summary.json"))).get("taunt_rule") or {}
+            except (OSError, ValueError):
+                tr = {}
+            entries += [(w["defindex"], cl, resp) for cl, resp in tr.items()]
+        rules_bytes = TR.rules_text(entries)
+        terrs = TR.check(rules_bytes)
+        root_bytes = TR.root_text()
+        if terrs or root_bytes is None:
+            log("taunt rules NOT written (%s); weapons without a stock taunt just can't taunt"
+                % (terrs[:3] or "stock response_rules.txt not found"))
+        else:
+            plan["%s/%s" % (ASSET_DIR, TR.ROOT_FILE)] = root_bytes
+            plan["%s/%s" % (ASSET_DIR, TR.RULES_FILE)] = rules_bytes
+            log("taunt rules: %d rule(s) for %d weapon(s)" % (len(entries), len({e[0] for e in entries})))
         removals = ["%s/%s" % (ASSET_DIR, p) for w in retire for p in w["assets"]]
         log("plan: base %s, live %d (new %d), retire %d, files %d, removals %d, schema %d bytes"
             % (base_rel, len(live), len(applied), len(retire), len(plan), len(removals), len(merged)))
