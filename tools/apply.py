@@ -437,7 +437,14 @@ def apply(server_root, dry=False, fail_after=None, budget=180, verify_only=False
             except (OSError, ValueError):
                 tr = {}
             entries += [(w["defindex"], cl, resp) for cl, resp in tr.items()]
-        rules_bytes = TR.rules_text(entries)
+        server_entries = []
+        if c.get("taunt_rules_server_items", True):
+            # other weapons on this server that can't taunt for their OWN classes (user 2026-11-28)
+            from generate import BASE_SCHEMA, load_schema
+            import vfs as _vfs
+            server_entries = TR.server_item_entries(_vfs.VFS(), [load_schema(BASE_SCHEMA), kv.parse(base_bytes.decode(
+                "utf-8", errors="replace"))[0].get("items_game")])
+        rules_bytes = TR.rules_text(entries, server_entries)
         terrs = TR.check(rules_bytes)
         root_bytes = TR.root_text()
         if terrs or root_bytes is None:
@@ -446,7 +453,9 @@ def apply(server_root, dry=False, fail_after=None, budget=180, verify_only=False
         else:
             plan["%s/%s" % (ASSET_DIR, TR.ROOT_FILE)] = root_bytes
             plan["%s/%s" % (ASSET_DIR, TR.RULES_FILE)] = rules_bytes
-            log("taunt rules: %d rule(s) for %d weapon(s)" % (len(entries), len({e[0] for e in entries})))
+            log("taunt rules: %d rule(s) for %d CustomSlop weapon(s), %d for other server weapons %s"
+                % (len(entries), len({e[0] for e in entries}), len(server_entries),
+                   sorted({e[0] for e in server_entries})))
         removals = ["%s/%s" % (ASSET_DIR, p) for w in retire for p in w["assets"]]
         log("plan: base %s, live %d (new %d), retire %d, files %d, removals %d, schema %d bytes"
             % (base_rel, len(live), len(applied), len(retire), len(plan), len(removals), len(merged)))

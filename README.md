@@ -72,7 +72,9 @@ per donor. Each recolour of the same model is pushed away from that model's earl
      own copy of the stock `response_rules.txt` plus one `#include`, in its own custom folder,
      rebuilt on every apply. Server-side only, nothing for clients to download; no other item is
      affected. This makes Jarate, the Holy Bible, the Coilgun, the taser and the Rescue Ranger
-     usable as donors for (almost) any class.
+     usable as donors for (almost) any class. With `taunt_rules_server_items` the same is done for
+     the server's OTHER weapons that can't taunt even for their own class (e.g. an old-class Rescue
+     Ranger gets the Engineer's primary shotgun taunt), each matched on its exact item name.
    * **Cross-slot roll** (`cross_slot`, default 0.2, skipped when that weapon type rolled in the
      last `cross_slot_type_cooldown` days, about 1 weapon in 8): a donor goes into another slot
      where its own item class works natively for the class, e.g. an Engineer's primary shotgun as

@@ -8,6 +8,7 @@
  "defindex_last": 29999,
  "cross_slot": 0.2,
  "taunt_rules": true,
+ "taunt_rules_server_items": true,
  "cross_slot_type_cooldown": 2,
  "multi": 0.10,
  "asset_tier": 2,

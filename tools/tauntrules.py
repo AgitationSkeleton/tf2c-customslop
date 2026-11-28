@@ -92,31 +92,103 @@ def responses(fs):
     return out
 
 
-def response_for(fs, cls, role):
+def response_for(fs, cls, role, entity=None):
     """The class's stock taunt response to borrow for a weapon with this activity role, or None."""
     r = responses(fs)
     for x in FALLBACK.get(role, [role, "SECONDARY", "MELEE"]):
-        # eating scenes only for item-type weapons (a Civilian miming a sandvich with a gun looks wrong)
-        ok = [n for n in r.get((cls, x), []) if role.startswith("ITEM") or "sandvich" not in n.lower()]
+        # eating scenes only for lunchboxes (a Sniper miming a sandvich with Jarate looks wrong)
+        ok = [n for n in r.get((cls, x), []) if entity == "tf_weapon_lunchbox" or "sandvich" not in n.lower()]
         if ok:
             return ok[0]
     return None
 
 
-def rules_text(entries):
-    """entries: [(defindex, class, response)] -> customslop_taunts.txt (CRLF, like the stock files)."""
+def stock_rule_keys():
+    """({(class lower, entity)}, {(class lower, item name lower)}) that have a stock taunt rule."""
+    texts = {n: b.decode("latin-1") for n, b in stock_texts().items()}
+    crit = {}
+    for t in texts.values():
+        for m in re.finditer(r'(?im)^\s*criterion\s+"([^"]+)"\s+"([^"]+)"\s+"([^"]*)"', t):
+            crit.setdefault(m.group(1).lower(), (m.group(2).lower(), m.group(3)))
+    byent, byname = set(), set()
+    for t in texts.values():
+        for m in re.finditer(r'(?is)rule\s+(\S+)\s*\{(.*?)\}', t):
+            cr = re.search(r'criteria\s+([^\n]+)', m.group(2))
+            if not cr:
+                continue
+            ns = [c.lower() for c in cr.group(1).split()]
+            if "conceptplayertaunt" not in ns or "ishalloweentaunt" in ns:
+                continue
+            cs = [crit.get(c, ("?", c)) for c in ns]
+            cl = [v.lower() for k, v in cs if k == "playerclass"]
+            if not cl:
+                continue
+            byent |= {(cl[0], v.lower()) for k, v in cs if k == "playerweapon"}
+            byname |= {(cl[0], v.lower()) for k, v in cs if k == "item_name"}
+    return byent, byname
+
+
+def server_item_entries(fs, schemas, own_range=(26000, 29999)):
+    """User 2026-11-28 ("rescue ranger -> engie primary shotgun taunt"): weapons on the server that
+    can't taunt even for their OWN classes (tf2cc's old-class Rescue Ranger / Stens / SMG / Medic
+    shotgun, April Fools Jarate / Holy Bible / Medic Shotgun). -> [(schema name, class, response)].
+    Only held weapons in primary/secondary/melee, never CustomSlop's own items, never the Merc
+    (tf2cc handles Merc taunts), never wearables."""
+    import taunts
+    import varietyrules as VR
+    import labels
+    import kv
+    byent, byname = stock_rule_keys()
+    out, seen = [], set()
+    for sch in schemas:
+        pf = {k.lower(): b for k, b in sch.get("prefabs").blocks()} if sch.get("prefabs") else {}
+        for k, it in sch.get("items").blocks():
+            if not k.isdigit() or own_range[0] <= int(k) <= own_range[1]:
+                continue
+            nm = it.get("name")
+            ic = labels._eff(it, "item_class", pf)
+            slot = labels._eff(it, "item_slot", pf)
+            ubc = labels._eff(it, "used_by_classes", pf)
+            if not nm or not ic or ic.startswith("tf_wearable") or slot not in ("primary", "secondary", "melee") \
+                    or not isinstance(ubc, kv.KV) or nm.lower() in seen:
+                continue
+            seen.add(nm.lower())
+            anim_slot = labels._eff(it, "anim_slot", pf)
+            for c, _ in ubc.pairs:
+                cls = c.capitalize()
+                if cls not in CLASS_CRIT:
+                    continue
+                ent = taunts.entity(ic, cls)
+                if (cls.lower(), ent) in byent or (cls.lower(), nm.lower()) in byname:
+                    continue
+                resp = response_for(fs, cls, VR.weapon_role(fs, ent, anim_slot), ent)
+                if resp:
+                    out.append((nm, cls, resp))
+    return out
+
+
+def _ident(name):
+    return re.sub(r"[^A-Za-z0-9]", "_", name)
+
+
+def rules_text(entries, server_entries=()):
+    """entries: [(defindex, class, response)] for CustomSlop weapons; server_entries: [(schema name,
+    class, response)] for other server weapons that can't taunt for their own classes.
+    -> customslop_taunts.txt (CRLF, like the stock files)."""
     out = ["// CustomSlop taunts (generated on every apply; do not edit).",
-           "// One rule per live CustomSlop weapon and class without a stock taunt rule for it,",
-           "// matched on the item's own schema name and borrowing the class's stock taunt.", ""]
+           "// Rules for weapons whose class has no stock taunt rule for them, each matched on ONE item's",
+           "// schema name (item_name) and borrowing the class's own stock taunt for the weapon's role.", ""]
+    rows = [("customslop_%d" % di, "CustomSlopItem%d" % di, cls, resp) for di, cls, resp in entries]
+    rows += [(nm, "CustomSlopSrv_%s" % _ident(nm), cls, resp) for nm, cls, resp in server_entries]
     seen = set()
-    for di, cls, resp in sorted(entries):
-        if di not in seen:
-            out.append('criterion "CustomSlopItem%d" "item_name" "customslop_%d" "required" weight 10' % (di, di))
-            seen.add(di)
+    for nm, cn, cls, resp in sorted(rows, key=lambda r: (r[1], r[2])):
+        if cn not in seen:
+            out.append('criterion "%s" "item_name" "%s" "required" weight 10' % (cn, nm.replace('"', "")))
+            seen.add(cn)
     out.append("")
-    for di, cls, resp in sorted(entries):
-        out += ["rule CustomSlopTaunt%d%s" % (di, cls), "{",
-                "\tcriteria ConceptPlayerTaunt %s CustomSlopItem%d" % (CLASS_CRIT[cls], di),
+    for nm, cn, cls, resp in sorted(rows, key=lambda r: (r[1], r[2])):
+        out += ["rule %sTaunt%s" % (cn, cls), "{",
+                "\tcriteria ConceptPlayerTaunt %s %s" % (CLASS_CRIT[cls], cn),
                 "\tresponse %s" % resp, "}", ""]
     return ("\r\n".join(out) + "\r\n").encode("latin-1")
 

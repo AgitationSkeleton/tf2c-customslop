@@ -993,8 +993,8 @@ def taunt_plan(ctx, cls, ic, anim_slot=None):
         return True
     if not ctx.cfg.get("taunt_rules", True):
         return None
-    role = VR.weapon_role(ctx.fs, taunts.entity(ic, cls) or ic, anim_slot)
-    return TR.response_for(ctx.fs, cls, role)
+    ent = taunts.entity(ic, cls) or ic
+    return TR.response_for(ctx.fs, cls, VR.weapon_role(ctx.fs, ent, anim_slot), ent)
 
 
 def fits(ctx, donor, slot, ics, own_slot=True):
