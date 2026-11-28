@@ -112,8 +112,11 @@ def anim_ok(fs, cls, item_class, anim_slot=None):
 # ---------------------------------------------------------------- stat groups and gimmick keys
 GROUPS = [   # (group, regex on attribute class + definition name); first match wins
     ("crit", r"crit"),
-    ("damage", r"^mult_dmg\b|damage bonus|damage penalty|dmg_falloff|falloff|pierce|headshot|bodyshot|mult_dmg_vs|"
-               r"dmg bonus vs|dmg penalty vs|explosive bullets|set_dmgtype_ignite|DamageType Ignite"),
+    # on/off damage effects are gimmicks (14-day cooldown), not core numbers
+    ("damage_mod", r"explosive bullets|explosive_bullets|set_dmgtype_ignite|DamageType Ignite|pierce|falloff"),
+    # situational gimmicks that would otherwise land in a core group by name
+    ("conditional", r"reduced health|reduced_health|sweep|deflect_on_smack|fishwhacker"),
+    ("damage", r"^mult_dmg\b|damage bonus|damage penalty|headshot|bodyshot|mult_dmg_vs|dmg bonus vs|dmg penalty vs"),
     ("rate", r"postfiredelay|fire rate|attack rate|reload|deploy_time|deploy time"),
     ("ammo", r"clipsize|clip size|ammo_per_shot|ammo per shot|maxammo|energy_weapon"),
     ("shot", r"bullets_per_shot|bullets per shot|spread|projectile_speed|projectile speed|penetration|"
@@ -153,6 +156,11 @@ GIMMICK_KEYS = [
     ("dmg_taken", r"dmgtaken|dmg taken"),
     ("flinch", r"flinch"),
     ("movespeed", r"movespeed"),
+    ("reload", r"reload"),                 # mult_reload_time / faster_reload_rate: one reload stat per weapon
+    ("clip", r"clipsize|clip size|clip_override"),
+    ("spread", r"spread"),
+    ("explosive_shells", r"explosive bullets|explosive_bullets"),
+    ("ignite", r"ignite"),
 ]
 
 

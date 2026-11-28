@@ -593,6 +593,9 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
     def days_of(g):
         return VR.COOLDOWN["core"] if g in VR.CORE_GROUPS else VR.COOLDOWN["gimmick"]
 
+    def mine():
+        return {VR.gimmick_key(p) for p in chosen}     # one stat per gimmick key on a weapon
+
     def pick_in(g, cl):
         defs = groups[g][cl[rng.randrange(len(cl))]]
         take(defs[rng.randrange(len(defs))])             # that class's definitions (bonus / penalty)
@@ -621,18 +624,34 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
     # stat; their values vary wildly anyway) rather than a gimmick seen in the last days
     core_open = [g for g in order if g in VR.CORE_GROUPS]
     while len(chosen) < want:
-        opts = [(g, c) for g in core_open for c in open_classes(g) if age_of(g, c) >= days_of(g)]
+        opts = [(g, c) for g in core_open for c in open_classes(g)
+                if age_of(g, c) >= days_of(g) and VR.gimmick_key(groups[g][c][0]) not in mine()]
         if not opts:
             break
         g, c = opts[rng.randrange(len(opts))]
         pick_in(g, [c])
-    # pass 3 (only below the 3-stat minimum): the longest-unused stat of any remaining group
-    for g in stale + core_open:
-        if len(chosen) >= min(want, N_ATTR[0]):
+    # pass 3 (only below the 3-stat minimum): another core NUMBER first (even one rolled earlier
+    # tonight - its value differs), and a stale gimmick only when the weapon has no core stats at
+    # all (lunchbox, medigun): then the one used LEAST in the gimmick window
+    floor = min(want, N_ATTR[0])
+
+    def staleness(g, c, window=None):
+        k = VR.gimmick_key(groups[g][c][0])
+        return (hist.count("gimmick", k, window or VR.COOLDOWN["gimmick"]) if hist is not None else 0, -age_of(g, c))
+    while len(chosen) < floor:
+        opts = [(g, c) for g in core_open for c in open_classes(g) if VR.gimmick_key(groups[g][c][0]) not in mine()]
+        if not opts:
             break
-        cl = open_classes(g)
-        if cl:
-            pick_in(g, VR.cooldown_filter(cl, lambda c: age_of(g, c), days_of(g)))
+        best = min(staleness(g, c, 7) for g, c in opts)
+        g, c = rng.choice([x for x in opts if staleness(x[0], x[1], 7) == best])
+        pick_in(g, [c])
+    while len(chosen) < floor:
+        opts = [(g, c) for g in stale for c in open_classes(g) if VR.gimmick_key(groups[g][c][0]) not in mine()]
+        if not opts:
+            break
+        best = min(staleness(g, c) for g, c in opts)
+        g, c = rng.choice([x for x in opts if staleness(*x) == best])
+        pick_in(g, [c])
     jokes = []
     if comedy:
         # deliberate jokes: a reviewed, visible stat that is provably INERT here - weapon-scoped (never
