@@ -128,7 +128,10 @@ SPEC = {
     "Blast radius increased": ok(),
     "Blast radius decreased": ok(),
     "blast dmg to self increased": ok(),
-    "no self blast dmg": ok(1, 1),
+    # Not on the Cyclops (user 2026-11-21, "lies about no self inflicted damage"): TF2C cancels
+    # self blast damage only when the damage carries the weapon (tf_gamerules no_self_blast_dmg read
+    # on info.GetWeapon()); the Cyclops grenades' explosions do not, so the stat read false there.
+    "no self blast dmg": ok(1, 1, req=r"^(?!.*cyclops)"),
     "rocket jump damage reduction weapon": ok(0.01, 0.95, note="positive = LESS self damage (old roll 1.1-1.5 = more)"),
     "self dmg push force increased": ok(),
     "self dmg push force decreased": ok(),
@@ -238,6 +241,14 @@ def roll(p, rng):
     if not s or not s["v"]:
         return None
     lo, hi = s["v"]
+    import varietyrules as VR
+    # user 2026-11-28: low values as well as high ones - a range spanning x4 or more is rolled
+    # log-uniform (tranq 0.5-20 s: as likely 0.5-1 s as 10-20 s), narrower ranges stay linear
+    if VR.wide(lo, hi):
+        v = VR.log_uniform(rng, lo, hi)
+        if isinstance(lo, int) and isinstance(hi, int):
+            return max(min(lo, hi), min(max(lo, hi), int(round(v))))
+        return round(v, 2)
     if isinstance(lo, int) and isinstance(hi, int):
         return rng.randint(min(lo, hi), max(lo, hi))
     return round(rng.uniform(min(lo, hi), max(lo, hi)), 2)

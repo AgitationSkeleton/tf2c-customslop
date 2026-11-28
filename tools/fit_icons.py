@@ -114,7 +114,7 @@ def source_icon(ctx, d):
             raw = fs_.read("materials/" + rel + ".vtf") or ctx.fs.read("materials/" + rel + ".vtf")
             if raw is not None:
                 return IF.square_icon(vtf.decode(raw)[2]), "reviewed reference materials/%s" % rel
-    if d["src"] in ("of_merc", "marxvee") and V4_TF2CC_FIRST:
+    if d["src"] in ("of_merc", "marxvee", "tf2cc") and V4_TF2CC_FIRST:
         # tf2cc's own 512 px TF2C-convention copy of the Open Fortress bucket icon (what TF2C shows
         # for this item, so it also gives the right HUD footprint)
         img = d["kv"].get("image_inventory")
@@ -122,7 +122,7 @@ def source_icon(ctx, d):
             raw = ctx.fs.read("materials/" + rel + ".vtf")
             if raw is not None:
                 return IF.square_icon(vtf.decode(raw)[2]), "%s materials/%s" % (d["src"], rel)
-    if d["src"] in ("of_merc", "marxvee") and OF_DIR:
+    if d["src"] in ("of_merc", "marxvee", "tf2cc") and OF_DIR:
         for mp in (d.get("mw"), d.get("mp")):
             if not mp:
                 continue
@@ -185,7 +185,7 @@ def fit_donor_v2(ctx, d, rng, version=2, hard=None):
     # some games draw their icons from the VIEW model (Open Fortress sprites): try world and view
     # model, keep the better silhouette fit; the mutated weapon is rendered from the same kind
     best = None
-    kinds = (("w", d.get("mw")), ("v", d.get("mp"))) if d["src"] in ("of_merc", "marxvee") else (("w", d.get("mw") or d.get("mp")),)
+    kinds = (("w", d.get("mw")), ("v", d.get("mp"))) if d["src"] in ("of_merc", "marxvee", "tf2cc") else (("w", d.get("mw") or d.get("mp")),)
     for kind, rel in kinds:
         if not rel:
             continue

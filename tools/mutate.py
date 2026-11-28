@@ -336,6 +336,9 @@ def mutate(src, out_root, rel, matdir, params):
     Jit = np.linalg.inv(J).transpose(0, 2, 1)
     newN = np.einsum("nij,nj->ni", Jit, m.raw_nrm)
     newN /= np.linalg.norm(newN, axis=1, keepdims=True) + 1e-12
+    # some stock models (Bonesaw, Cyclops, AA Cannon) ship zero-length normals: give them a unit
+    # direction so the copy passes the unit-normal check (the engine never lit them anyway)
+    newN[np.linalg.norm(newN, axis=1) < 0.5] = (0.0, 0.0, 1.0)
     # ---- VVD
     vvd = bytearray(m.vvd)
     raw = np.frombuffer(vvd, dtype=np.uint8, count=m.nraw * 48, offset=m.vvd_vstart).reshape(m.nraw, 48).copy()

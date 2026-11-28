@@ -49,6 +49,7 @@ import vmrender as VMR  # noqa: E402
 import iconfit as IF  # noqa: E402
 import labels  # noqa: E402
 import relevance  # noqa: E402
+import varietyrules as VR  # noqa: E402
 import attrscope  # noqa: E402
 import attreffect  # noqa: E402
 import taunts  # noqa: E402
@@ -65,7 +66,11 @@ CREDITS = {
     "marxvee": "MarxVee custom classes pack, staged by tf2cc",
     "presplit": "TF2C Presplit / TDC team (4dm/4rdm map paks)",
     "tf2classic_beta": "TF2 Classic team (2.0.0 betas)",
+    "tf2cc": "tf2cc (old-class / Merc weapons, sources credited in the tf2cc repo)",
 }
+DEFINDEX_OWN = (26000, 29999)            # CustomSlop's own items: never donors
+# item classes whose behaviour lives in a tf2cc plugin keyed on the item itself: a copy would not work
+PLUGIN_ONLY_CLASSES = {"tf_weapon_laser_pointer"}
 # item classes the engine-load test showed unusable as donors on build 5205
 ENGINE_TEST_EXCLUDED = {"tf2c_weapon_nailgun": "server keeps the stock v_nailgun model (schema model_player "
                                                "not used) - engine-load test 2026-11-16"}
@@ -143,7 +148,11 @@ class Ctx:
         ap = os.path.join(ROOT, "cache", "donor_audit.json")
         if audit and os.path.exists(ap):
             self.audit = json.load(open(ap))
-            self.donors = [d for d in self.donors if self.audit.get("%s:%s" % (d["src"], d["id"]), {}).get("ok", True)]
+            # arms are NOT a reason to drop a donor (user 2026-11-28: TF2C's c_model arms are
+            # L4D2-style, every class can hold any weapon); only engine/model failures are
+            def _engine_ok(r):
+                return not any(not x.startswith("no class arms") for x in r.get("reasons", []))
+            self.donors = [d for d in self.donors if _engine_ok(self.audit.get("%s:%s" % (d["src"], d["id"]), {}))]
         self.sounds = sounds_mod.Picker()
         try:
             self.attr_scope, self.attr_links = attrscope.load()
@@ -172,6 +181,36 @@ class Ctx:
         # VScript effects plus "display fixes" - an existing attribute_class re-declared with the
         # description format that makes the TF2/TF2C text read true for the rolled value
         self.attr_registry = cfg.get("_attr_registry", {})       # name -> {id, cls, fmt, effect, desc}
+
+    def _attr_info(self):
+        """name.lower() -> dict(cls, integer, string, fmt, effect) for the stock 5205 schema and the live
+        merged schema (tf2cc's definitions); plus the set of attribute classes 5205's own items use."""
+        if getattr(self, "_ainfo", None) is None:
+            info, engine = {}, set()
+            for path in (BASE_SCHEMA, AF_SCHEMA):
+                for _, a in load_schema(path).get("attributes").blocks():
+                    nm, cl = a.get("name"), a.get("attribute_class")
+                    if not nm or not cl:
+                        continue
+                    info.setdefault(nm.lower(), dict(cls=cl, integer=a.get("stored_as_integer") == "1",
+                                                     string=a.get("attribute_type") == "string",
+                                                     fmt=a.get("description_format") or "value_is_percentage",
+                                                     effect=a.get("effect_type") or "neutral"))
+                    if path == BASE_SCHEMA:
+                        engine.add(cl)
+            self._ainfo, self._engine_cls = info, engine
+        return self._ainfo, self._engine_cls
+
+    def base_def(self, cls, integer):
+        """A HIDDEN CustomSlop definition for attribute class `cls`: carries a donor's own behaviour
+        (tf2cc's Super Shotgun pellets, clip override, ...) without a line on the item card."""
+        name = "customslop base %s" % cls
+        if name not in self.attr_registry:
+            used = {d["id"] for d in self.attr_registry.values()} | {25900}
+            self.attr_registry[name] = dict(id=max(used) + 1, cls=cls, fmt="value_is_additive", effect="neutral",
+                                            desc="", desc_text="", hidden=True, integer=bool(integer))
+        self.defs[name] = dict(name=name, desc_text="", fmt="value_is_additive", effect="neutral", hidden=True)
+        return name
 
     def fixed_def(self, p):
         name = "customslop " + p["name"].lower()
@@ -218,10 +257,18 @@ class Ctx:
         self.donor_skips = []
         skip_keys = set(DONOR_EXCLUDED)
         for src, path, credit in (("tf2c", BASE_SCHEMA, CREDITS["tf2c"]), ("aprilfools", AF_SCHEMA, CREDITS["aprilfools"])):
-            for k, it in load_schema(path).get("items").blocks():
+            sch = load_schema(path)
+            pf = {k_.lower(): b_ for k_, b_ in sch.get("prefabs").blocks()} if sch.get("prefabs") else {}
+            for k, it in sch.get("items").blocks():
                 if not k.isdigit() or (src == "aprilfools" and not 17500 <= int(k) <= 17519):
                     continue  # only the April Fools items from the live merged file, never tf2cc's
-                ubc = it.get("used_by_classes")
+                ubc = labels._eff(it, "used_by_classes", pf)
+                # stock items take item_class / slot / models from their prefabs (2026-11-28: the
+                # per-class shotguns and pistols were skipped as "no family" before)
+                if src == "tf2c" and pf:
+                    it = kv.KV(list(it.pairs) + [(key, labels._eff(it, key, pf)) for key in (
+                        "item_class", "item_slot", "model_player", "model_world", "anim_slot", "attach_to_hands")
+                        if it.get(key) is None and labels._eff(it, key, pf) is not None])
                 add(src, int(k), it, it.get("item_class") or "", it.get("item_slot"),
                     [c for c, _ in ubc.pairs] if isinstance(ubc, kv.KV) else [], it.get("model_player"),
                     it.get("model_world"), self.fs, credit)
@@ -255,6 +302,27 @@ class Ctx:
                     okv.add("item_iconname", ic_)
                 add(src, x["id"], okv, x.get("base") or "", x.get("slot"), [], x["model_player"], x.get("model_world"),
                     ofs, CREDITS[src])
+        # every other non-CustomSlop weapon in the live merged schema (user 2026-11-28: "every weapon
+        # that has a model on the server that isn't from customslop is eligible"): tf2cc's old-class,
+        # akimbo, Merc copies, ... - one donor per view model (the first source above wins)
+        have = {(d["mp"] or "").lower() for d in out}
+        for k, it in tc.blocks():
+            if not k.isdigit() or DEFINDEX_OWN[0] <= int(k) <= DEFINDEX_OWN[1]:
+                continue
+            mp = it.get("model_player")
+            if not mp or mp.lower() in have or (it.get("item_class") or "") in PLUGIN_ONLY_CLASSES:
+                continue
+            if it.get("item_slot") not in ("primary", "secondary", "melee"):
+                continue
+            src = "tf2cc" if int(k) >= 30000 else "aprilfools" if 17500 <= int(k) <= 17519 else "tf2c"
+            ubc = it.get("used_by_classes")
+            fs_ = self.fs
+            if src == "tf2cc" and not self.fs.read(mp) and OLDMERC and os.path.exists(os.path.join(OLDMERC, "oldmerc_items.json")):
+                fs_ = VFS.VFS([("dir", os.path.join(OLDMERC, "staging", "tf2classified"))] + VFS.DEFAULT_ORDER)
+            add(src, int(k), it, it.get("item_class") or "", it.get("item_slot"),
+                [c for c, _ in ubc.pairs if c.capitalize() in CLASSES] if isinstance(ubc, kv.KV) else [], mp,
+                it.get("model_world"), fs_, CREDITS[src])
+            have.add(mp.lower())
         if B4 and os.path.isdir(B4):
             bfs = VFS.VFS([("dir", B4)] + VFS.DEFAULT_ORDER)
             for k, it in kv.load(os.path.join(B4, "scripts", "items", "items_game.txt"))[0].get("items_game").get("items").blocks():
@@ -312,7 +380,7 @@ def guard(p, v):
 
 
 DEFAULT_MULT_RANGE = (0.05, 10.0)   # multipliers no guard covers: float scales, nothing divides by them
-MIN_EFFECT = 0.05                   # a multiplier within 5% of 1.0 would not do anything noticeable
+MIN_EFFECT = 0.15                   # (was 0.05) user 2026-11-28 + audit: +6% is a stat nobody notices
 
 
 def roll_value(p, rng, extreme=False, mild=False):
@@ -334,18 +402,23 @@ def roll_value(p, rng, extreme=False, mild=False):
             else:
                 up = (sign > 0) == (fmt == "value_is_percentage")
             lo, hi = safety_range(p)
-            v = round(rng.uniform(1.0 + MIN_EFFECT, hi), 2) if up else round(rng.uniform(lo, 1.0 - MIN_EFFECT), 2)
+            # log-uniform STRENGTH (user 2026-11-28: low values too, not almost always high ones):
+            # x1.2-x2 is as likely per doubling as x5-x10, on both sides of 1.0
+            if up:
+                v = round(VR.log_uniform(rng, 1.0 + MIN_EFFECT, max(hi, 1.0 + 2 * MIN_EFFECT)), 2)
+            else:
+                v = round(1.0 / VR.log_uniform(rng, 1.0 / (1.0 - MIN_EFFECT), 1.0 / max(lo, 0.01)), 2)
         elif fmt == "value_is_additive_percentage":
-            v = sign * round(rng.uniform(0.01, 1.0), 2)
+            v = sign * round(VR.log_uniform(rng, 0.05, 1.0), 2)
         else:
             if re.search(r"second", s, re.I):
-                m = round(rng.uniform(0.5, 30), 1)
+                m = round(VR.log_uniform(rng, 0.5, 30), 1)
             elif re.search(r"health|hp\b", s, re.I):
-                m = rng.randint(1, 300)
+                m = max(1, int(round(VR.log_uniform(rng, 1, 300))))
             elif "%" in s:
-                m = rng.randint(1, 100)
+                m = max(1, int(round(VR.log_uniform(rng, 1, 100))))
             else:
-                m = rng.randint(1, 10)
+                m = max(1, int(round(VR.log_uniform(rng, 1, 10))))
             # a template that carries its own sign ("Per Shot: -%s1 ammo") takes the magnitude
             v = m if re.search(r"[-+]%s1", s) else sign * m
     if p.get("integer"):
@@ -436,17 +509,34 @@ JOKE_INERT_TAGS = {"spy", "engineer", "medigun", "minigun", "sniperrifle", "scou
 
 
 def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
-    """Attributes for one weapon: uniformly random working stats + 0..JOKE_MAX jokes (see above)."""
+    """Attributes for one weapon (v3, user 2026-11-28 "the weapons are supposed to be crazy and varied"):
+      - the candidates are what v2 allowed: read for this item class, on the reviewed whitelist, the
+        mechanic exists for the wielding class, no conflicting pair (with the donor's base
+        behaviour too)
+      - a MECHANIC GROUP is drawn first (varietyrules.GROUPS: crit, damage, rate, ammo, shot, special,
+        sustain, defence, mobility, on_hit), uniformly, then a stat in it: one stat per group, so
+        nine crit variants no longer crowd out everything else
+      - at least one core group (damage / rate / ammo / shot) when this weapon has any
+      - cooldowns: a stat whose gimmick key (varietyrules.GIMMICK_KEYS: every "crit while airborne"
+        variant is one key) was rolled in the last COOLDOWN['gimmick'] days is skipped while fresher
+        ones exist (core numbers: COOLDOWN['core'] days); history = recipe["_history"]
+      - 3..6 WORKING stats; 0..JOKE_MAX deliberate jokes come on top, never instead
+    Values: varietyrules log-uniform rolls (finish_attributes / roll_value)."""
     if recipe.get("algo") == "v1":
         return roll_attributes_v1(ctx, rng, fam, slot, recipe, item_class, classes)
     classes = list(classes)
+    hist = recipe.get("_history")
+    base = list(recipe.get("_base_attrs") or ())
+    base_cls = {x["cls"] for x in base}
     prov = relevance.provides(item_class or "", fam, classes, slot)
+    if any(x["cls"] == "mod_max_primary_clip_override" and x["value"] <= 0 for x in base):
+        prov = prov - {"clip"}                            # the donor fires straight from reserve ammo
     want = recipe.get("n_attr") or rng.randint(*N_ATTR)
     comedy = recipe.get("comedy")
     if comedy is None:
         comedy = rng.randint(0, attreffect.JOKE_MAX)
-    comedy = min(int(comedy), attreffect.JOKE_MAX, want)
-    ctx._weapon_props = weapon_props(ctx, item_class, classes)
+    comedy = min(int(comedy), attreffect.JOKE_MAX)
+    ctx._weapon_props = weapon_props(ctx, item_class, classes, base)
     every = [p for p in ctx.pool if not p["cls"].startswith(("override_projectile_type", "custom_projectile_model"))]
     vs = lambda p: bool(p.get("vscript") and ctx.cfg.get("vscript_installed"))          # noqa: E731
     cands = every
@@ -455,17 +545,28 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
     cands = [p for p in cands if vs(p) or attreffect.allowed(p, item_class)]            # reviewed whitelist
     nd = {id(p): relevance.needs(p, ctx.attr_cat) for p in cands}
     rel = [p for p in cands if nd[id(p)] in prov]                                        # mechanic exists
-    by_cls = {}
+    # an override / flag the donor already sets is its identity: don't roll a second one of it
+    rel = [p for p in rel if not (p["cls"] in base_cls and p["cls"].startswith(("mod_", "set_", "override")))]
+    groups = {}
     for p in rel:
-        by_cls.setdefault(p["cls"], []).append(p)
+        groups.setdefault(VR.group_of(p), {}).setdefault(p["cls"], []).append(p)
+    if (item_class or "").lower() in VR.NO_DAMAGE:
+        # mediguns, lunchboxes, banners, jars never deal damage: damage / crit / on-hit / firing
+        # stats would be silent no-ops on them (the jokes stay the only deliberate no-ops)
+        groups = {g: {c: ds for c, ds in v.items() if not VR.ON_HIT_RX.search("%s %s" % (c, ds[0]["name"]))}
+                  for g, v in groups.items() if g in VR.NO_DAMAGE_GROUPS}
+        groups = {g: v for g, v in groups.items() if v}
     chosen, used = [], set()
+    allused = lambda: used | base_cls                                                   # noqa: E731
 
     def free(c):
-        return c not in used and not attreffect.conflicts(c, used)
+        return c not in used and not attreffect.conflicts(c, allused())
 
     def take(p):
         chosen.append(p)
         used.add(p["cls"])
+        if hist is not None:
+            hist.add("gimmick", VR.gimmick_key(p))
 
     for c in recipe.get("force", []):                    # explicit recipe (first-deploy / tests only)
         m = [p for p in cands if p["cls"] == c and free(c)]
@@ -475,18 +576,69 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
         m = [p for p in rel if p["mvm"] and free(p["cls"])]
         if m:
             take(m[rng.randrange(len(m))])
-    while len(chosen) < want - comedy:
-        open_ = sorted(c for c in by_cls if free(c))
-        if not open_:
-            break
-        defs = by_cls[open_[rng.randrange(len(open_))]]  # uniform over attribute classes, then over
+
+    def open_classes(g):
+        return sorted(c for c in groups.get(g, {}) if free(c))
+
+    avail = [g for g in sorted(groups) if open_classes(g)]
+    order = rng.sample(avail, len(avail))
+    core = [g for g in order if g in VR.CORE_GROUPS]
+    if core and not any(g in VR.CORE_GROUPS for g in order[:max(1, want - len(chosen))]):
+        g = core[0]                                      # guarantee one core group among the picks
+        order.remove(g)
+        order.insert(rng.randrange(max(1, want - len(chosen))), g)
+    def age_of(g, c):
+        return hist.age("gimmick", VR.gimmick_key(groups[g][c][0])) if hist is not None else 10 ** 6
+
+    def days_of(g):
+        return VR.COOLDOWN["core"] if g in VR.CORE_GROUPS else VR.COOLDOWN["gimmick"]
+
+    def pick_in(g, cl):
+        defs = groups[g][cl[rng.randrange(len(cl))]]
         take(defs[rng.randrange(len(defs))])             # that class's definitions (bonus / penalty)
+
+    # pass 1: only groups that still have a stat off cooldown (a group whose every stat is cooling
+    # down is skipped, so the draw moves to fresh mechanics instead of repeating the least-stale one)
+    stale = []
+    for g in order:
+        if len(chosen) >= want:
+            break
+        cl = open_classes(g)
+        if not cl:
+            continue
+        fresh = [c for c in cl if age_of(g, c) >= days_of(g)]
+        if fresh:
+            pick_in(g, fresh)
+        else:
+            stale.append(g)
+    # core guarantee even when every core stat is cooling down (core cooldowns are short anyway)
+    if core and not any(VR.group_of(p) in VR.CORE_GROUPS for p in chosen):
+        g = next((g for g in stale if g in VR.CORE_GROUPS and open_classes(g)), None)
+        if g:
+            stale.remove(g)
+            pick_in(g, VR.cooldown_filter(open_classes(g), lambda c: age_of(g, c), days_of(g)))
+    # pass 2: out of fresh gimmicks -> more core NUMBERS (a second fire-rate / clip / spread / ...
+    # stat; their values vary wildly anyway) rather than a gimmick seen in the last days
+    core_open = [g for g in order if g in VR.CORE_GROUPS]
+    while len(chosen) < want:
+        opts = [(g, c) for g in core_open for c in open_classes(g) if age_of(g, c) >= days_of(g)]
+        if not opts:
+            break
+        g, c = opts[rng.randrange(len(opts))]
+        pick_in(g, [c])
+    # pass 3 (only below the 3-stat minimum): the longest-unused stat of any remaining group
+    for g in stale + core_open:
+        if len(chosen) >= min(want, N_ATTR[0]):
+            break
+        cl = open_classes(g)
+        if cl:
+            pick_in(g, VR.cooldown_filter(cl, lambda c: age_of(g, c), days_of(g)))
     jokes = []
     if comedy:
         # deliberate jokes: a reviewed, visible stat that is provably INERT here - weapon-scoped (never
         # read on the player, so it cannot leak onto other weapons) and either not read for this item
         # class at all, or for a mechanic this weapon/class doesn't have ("+30% sentry damage" on a
-        # rocket launcher). Marked joke=True in the summary.
+        # rocket launcher). Marked joke=True in the summary. Added ON TOP of the working stats.
         jp = []
         for p in every:
             if p.get("vscript") or not attreffect.SPEC.get(p["name"]) or p["hidden"] or not p.get("desc_text"):
@@ -503,7 +655,8 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
             if not q:
                 break
             j = q[rng.randrange(len(q))]
-            take(j)
+            chosen.append(j)
+            used.add(j["cls"])
             jokes.append(j)
     out = finish_attributes(ctx, rng, chosen, fam, recipe)
     by_name = {}
@@ -517,10 +670,80 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
         a["needs"] = nd.get(id(p)) or relevance.needs(p, ctx.attr_cat)
         a["relevant"] = a["needs"] in prov
         a["joke"] = id(p) in joke_ids
+        a["group"] = VR.group_of(p)
+        a["gimmick"] = VR.gimmick_key(p)
+    return base + out
+
+
+# display-only / Merc-only / tf2cc-plugin attributes never carried over from a donor
+BASE_SKIP = re.compile(r"separator|custom hand viewmodel|custom_hand_viewmodel|item style|killstreak|"
+                       r"min_viewmodel_offset|^customslop", re.I)
+
+
+def base_attributes(ctx, donor):
+    """The donor's OWN attributes (user 2026-11-28: a weapon "fires in a similar way" to its origin
+    "before they are tweaked"): every donor attribute whose class 5205 itself reads, re-declared as a
+    hidden CustomSlop definition of the same class. Attributes only a tf2cc plugin implements (burst
+    fire, custom ammo type, ...) can't work on a new item and are skipped."""
+    info, engine = ctx._attr_info()
+    vals, order, integer, src_name = {}, [], {}, {}
+
+    def put(cls, v, is_int, an):
+        if cls in vals and cls.startswith("mult_"):
+            vals[cls] = vals[cls] * v                     # two scales of one class multiply in game
+        else:
+            if cls not in vals:
+                order.append(cls)
+            vals[cls] = v
+        integer[cls], src_name[cls] = is_int, an
+    if donor.get("_carrier"):
+        for cls, v in emulate_on_carrier(ctx, donor["kv"].get("item_class"), donor["_carrier"]):
+            put(cls, v, cls.startswith(("mod_", "set_")), "emulate %s" % donor["kv"].get("item_class"))
+    at = donor["kv"].get("attributes")
+    for an, av in (at.pairs if isinstance(at, kv.KV) else ()):
+        val = av.get("value") if isinstance(av, kv.KV) else av
+        d = info.get(an.lower())
+        if d is None or d["string"] or BASE_SKIP.search(an) or BASE_SKIP.search(d["cls"]):
+            continue
+        if d["cls"] not in engine:
+            continue
+        try:
+            v = float(val)
+        except (TypeError, ValueError):
+            continue
+        put(d["cls"], v, d["integer"], an)
+    out = []
+    for cls in order:
+        v = int(round(vals[cls])) if integer[cls] else round(vals[cls], 4)
+        out.append(dict(name=ctx.base_def(cls, integer[cls]), cls=cls, value=v, disposition="base", mvm=False,
+                        hidden=True, read=True, base_def=src_name[cls], base=True))
     return out
 
 
-def weapon_props(ctx, item_class, classes):
+def emulate_on_carrier(ctx, own_ic, carrier):
+    """Base attributes that make `carrier` fire like `own_ic` (ratios of their 5205 weapon scripts:
+    damage, pellets, fire delay, spread, clip, whole-clip reload time)."""
+    def stats(ent):
+        t = (ctx.fs.read("scripts/%s.txt" % ent) or b"").decode("latin-1")
+        g = lambda k: (lambda m: float(m.group(1)) if m else None)(re.search(r'"?%s"?\s+"?(-?[0-9.]+)' % k, t, re.I))  # noqa: E731
+        return dict(dmg=g("Damage"), pel=g("BulletsPerShot"), delay=g("TimeFireDelay"), spread=g("Spread"),
+                    clip=g("clip_size"), reload=g("TimeReload"))
+    a = stats(taunts.entity(own_ic, "Engineer") or own_ic)
+    b = stats(taunts.entity(carrier, "Engineer") or carrier)
+    out = []
+    for cls, k in (("mult_dmg", "dmg"), ("mult_bullets_per_shot", "pel"), ("mult_postfiredelay", "delay"),
+                   ("mult_spread_scale", "spread")):
+        if a.get(k) and b.get(k) and abs(a[k] / b[k] - 1) > 0.01:
+            out.append((cls, a[k] / b[k]))
+    if a.get("clip") and a["clip"] > 0:
+        out.append(("mod_max_primary_clip_override", int(a["clip"])))
+    if a.get("reload") and b.get("reload"):
+        out.append(("set_scattergun_no_reload_single", 1))   # the whole clip at once, like the donor
+        out.append(("mult_reload_time", a["reload"] / b["reload"]))
+    return out
+
+
+def weapon_props(ctx, item_class, classes, base=()):
     """clip / bullets per shot from the 5205 weapon script of the entity the item really is."""
     ent = item_class or ""
     try:
@@ -538,6 +761,13 @@ def weapon_props(ctx, item_class, classes):
         b = re.search(r'"?BulletsPerShot"?\s+"?(\d+)', t, re.I)
         out = dict(clip=int(m.group(1)) if m else None, bullets=int(b.group(1)) if b else 1)
         break
+    for a in base or ():                       # the donor's own behaviour changes the base numbers
+        if a["cls"] == "mod_max_primary_clip_override":
+            out["clip"] = int(a["value"]) if a["value"] > 0 else None     # -1: no clip at all
+        elif a["cls"] == "mult_clipsize" and out.get("clip"):
+            out["clip"] = max(1, int(out["clip"] * a["value"] + 0.5))
+        elif a["cls"] == "mult_bullets_per_shot":
+            out["bullets"] = max(1, int((out.get("bullets") or 1) * a["value"] + 0.5))
     return out
 
 
@@ -732,55 +962,93 @@ def pick_donor(rng, pool, recipe):
     return cand[int(rng.choices(range(len(cand)), weights=wts)[0])]
 
 
+def eligible(ctx, donor):
+    """[(class, item_class)] this donor can be given to (user 2026-11-28): in the donor's OWN slot,
+    as the donor's own item class or a behaviour twin (varietyrules.twins: per-class shotguns /
+    pistols, generic melee), passing the slot rule (client slot keys), the taunt rule and the
+    third-person animation rule (the class's player model has the weapon's activity set, so it
+    never T-poses). Arms are not a limit: TF2C's c_model arms fit every class. Cached per donor."""
+    key = "_elig"
+    if key in donor:
+        return donor[key]
+    slot, ic0 = donor["slot"], donor["kv"].get("item_class")
+    anim_slot = donor["kv"].get("anim_slot")
+    def scan(ics):
+        res = []
+        for c in CLASSES:
+            if slot not in CLASS_SLOTS[c]:
+                continue
+            for ic in ics:
+                if slotrule.ok(c, ic, slot) and taunts.ok(ctx.fs, c, ic) and VR.anim_ok(ctx.fs, c, ic, anim_slot):
+                    res.append((c, ic))
+                    break
+        return res
+    out = scan(VR.twins(ic0))
+    carrier = VR.CARRIERS.get((donor["fam"], slot))
+    if not out and carrier and carrier != ic0:
+        # tf2cc's method (its Assault Rifle / Lightning Gun / Sten): a gun whose own item class no
+        # class accepts in this slot rides on a slot-native carrier (the generic shotgun), and
+        # base_attributes() makes the carrier fire like the donor's own weapon script
+        out = scan(VR.twins(carrier))
+        if out:
+            donor["_carrier"] = carrier
+    donor[key] = out
+    return out
+
+
+def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=()):
+    """Tonight's (donor, class) for one slot with the long cooldowns (user 2026-11-28):
+    class = the eligible class used least in the last COOLDOWN['class_window'] days (not one already
+    used tonight when possible; ties: longest unused, then random); donor = one whose model is
+    unused for >= COOLDOWN['model'] days (else the longest unused) and whose item class is unused
+    for >= COOLDOWN['item_class'] days (else the longest unused), then uniformly random."""
+    cd = VR.COOLDOWN
+    pool = [d for d in ctx.donors if d["slot"] == slot and eligible(ctx, d)
+            and VR.model_key(d["mp"]) not in set(avoid_models)]
+    if not pool:
+        raise RuntimeError("no eligible donor for slot %s" % slot)
+    by_class = {}
+    for d in pool:
+        for c, _ in eligible(ctx, d):
+            by_class.setdefault(c, []).append(d)
+    cls = [c for c in by_class if c not in set(avoid_classes)] or list(by_class)
+    rank = lambda c: (hist.count("class", c, cd["class_window"]), -min(hist.age("class", c), 10 ** 5))  # noqa: E731
+    best = min(rank(c) for c in cls)
+    cl = rng.choice(sorted(c for c in cls if rank(c) == best))
+    ds = by_class[cl]
+    ds = VR.cooldown_filter(ds, lambda d: hist.age("model", VR.model_key(d["mp"])), cd["model"])
+    ic_of = lambda d: dict(eligible(ctx, d))[cl]                                                        # noqa: E731
+    ds = VR.cooldown_filter(ds, lambda d: hist.age("item_class", ic_of(d)), cd["item_class"])
+    return ds[rng.randrange(len(ds))], cl
+
+
 def choose_classes(ctx, rng, donor, recipe):
-    """Classes + item_class for a donor (slot rule + taunt rule); raises when none fits."""
+    """Classes + item_class for a donor (origin slot, behaviour twin, slot/taunt/anim rules);
+    raises when no class fits. recipe "class" forces the (eligible) class the planner chose."""
     cfg = ctx.cfg
     fam, slot = donor["fam"], donor["slot"]
-    arms_ok = ctx.audit.get("%s:%s" % (donor["src"], donor["id"]), {}).get("arms") or {c: True for c in CLASSES}
-    home = [c for c in donor["classes"] if c in CLASSES and arms_ok.get(c, True)] or         [c for c in CLASSES if arms_ok.get(c, True) and slot in CLASS_SLOTS[c]] or ["Soldier"]
-    avoid = set(recipe.get("avoid_classes", []))
-    classes = {rng.choice([c for c in home if c not in avoid] or home): "1"}
-    wrong = None
-    if recipe.get("ill_fit") or rng.random() < cfg.get("ill_fit", 0.15):
-        c = rng.choice([c for c in CLASSES if c not in home and arms_ok.get(c, True) and
-                        (slot in CLASS_SLOTS[c] or fam != "melee")] or home)
-        s = slot if slot in CLASS_SLOTS[c] else ("melee" if fam == "melee" else
-                                                  next((x for x in ("primary", "secondary") if x in CLASS_SLOTS[c]), None))
-        if s:
-            classes, wrong = {c: ("1" if s == slot else s)}, c
+    el = eligible(ctx, donor)
+    if not el:
+        raise RuntimeError("no class can use %s:%s (%s) in its %s slot" % (donor["src"], donor["id"],
+                                                                         donor["kv"].get("item_class"), slot))
+    eld = dict(el)
+    c = recipe.get("class")
+    if c not in eld:
+        avoid = set(recipe.get("avoid_classes", []))
+        cands = [x for x in eld if x not in avoid] or list(eld)
+        c = cands[rng.randrange(len(cands))]
+    item_class = eld[c]
+    classes = {c: "1"}
     if recipe.get("multi") or rng.random() < cfg.get("multi", 0.10):
-        extra = [c for c in CLASSES if c not in classes and slot in CLASS_SLOTS[c] and arms_ok.get(c, True)]
+        extra = [x for x, ic in el if x != c and ic == item_class]
         for c2 in rng.sample(extra, min(len(extra), recipe.get("multi_n", 1))):
             classes[c2] = "1"
-    # taunts (user: generated weapons must taunt for the classes they're given to): 5205 matches
-    # taunt rules on class + the active weapon entity's classname. Use a behaviour-equivalent
-    # item_class every chosen class can taunt with (generic shotgun/pistol, the class's own stock
-    # melee, or "saxxy" for multi-class melee); if none exists, re-pick a class that can taunt.
-    # slot rule (user bug 2026-11-20, slotrule.py): the item_class must natively belong to the slot it
-    # is given to for EVERY class, else the client's slot-1/2 keys stop switching. Combined with the
-    # taunt rule: slotrule.fix returns an item_class passing both (donor's own, taunt equivalents, or
-    # a same-family class native to that slot); else re-pick the class; else re-roll the donor.
-    ic0 = donor["kv"].get("item_class")
-    eff = lambda cd: {c: slotrule.slot_for(cd, c, slot) for c in cd}          # noqa: E731
-    item_class = slotrule.fix(ctx.fs, eff(classes), ic0, fam)
-    if item_class is None:
-        cands = []
-        for c in CLASSES:
-            if not arms_ok.get(c, True):
-                continue
-            s_ = slot if slot in CLASS_SLOTS[c] else ("melee" if fam == "melee" else None)
-            if s_ and slotrule.fix(ctx.fs, {c: s_}, ic0, fam):
-                cands.append((c, s_))
-        pref = [x for x in cands if x[0] in home and x[0] not in avoid] or [x for x in cands if x[0] in home] or cands
-        if pref:
-            c_, s_ = pref[rng.randrange(len(pref))]
-            classes = {c_: "1" if s_ == slot else s_}
-            wrong = None if c_ in home else c_
-            item_class = slotrule.fix(ctx.fs, eff(classes), ic0, fam)
-        else:
-            # no class this model fits passes slot + taunt with this weapon: re-roll the donor
-            raise RuntimeError("no slot-native, taunt-capable class for %s:%s (%s)" % (donor["src"], donor["id"], ic0))
-    slot_ok = {c: slotrule.ok(c, item_class, sl) for c, sl in eff(classes).items()}
+    home = [x for x in donor["classes"] if x in CLASSES]
+    # "wrong class" flavour text only for a stock class weapon given to another class (tf2cc's Merc
+    # items have no stock class of their own)
+    wrong = c if home and c not in home and donor["src"] not in labels.TF2CC_SRCS else None
+    arms_ok = {x: True for x in CLASSES}
+    slot_ok = {x: slotrule.ok(x, item_class, slot) for x in classes}
     return fam, slot, arms_ok, classes, wrong, item_class, slot_ok
 
 
@@ -795,9 +1063,10 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
         pool = [d for d in pool if d["slot"] == recipe["slot"]] or pool
     if recipe.get("need_world"):
         pool = [d for d in pool if d["mw"]] or pool
-    donor = pick_donor(rng, pool, recipe)
+    donor = recipe.get("donor") or pick_donor(rng, pool, recipe)
     fam, slot, arms_ok, classes, wrong, item_class, slot_ok = choose_classes(ctx, rng, donor, recipe)
     taunt_ok = {c: taunts.ok(ctx.fs, c, item_class) for c in classes}
+    recipe = dict(recipe, _base_attrs=base_attributes(ctx, donor))
     attrs = roll_attributes(ctx, rng, fam, slot, recipe, item_class, list(classes))
     ninfo = dict(item_class=donor["kv"].get("item_class"), fam=fam, slot=slot, classes=list(classes), attrs=attrs, wrong=wrong)
     name = names.make_name(rng, used_names, ninfo)
@@ -881,7 +1150,9 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
             bm_ok = bm is None or bm["ok"]
             g["engine_ok"], g["hands_ok"], g["arms_ok"] = eng_ok, hand_ok, bm_ok
             gate = g
-            if g["structural"] and eng_ok and hand_ok and bm_ok and g["render_gate"] and g["recolour_complete"]:
+            # arms bonemerge is recorded, not gated (user 2026-11-28: TF2C's c_model arms are L4D2-style
+            # and hold any weapon; missing helper bones only touch twist/wrist helpers)
+            if g["structural"] and eng_ok and hand_ok and g["render_gate"] and g["recolour_complete"]:
                 break
         else:
             info_ = {k: gate.get(k) for k in ("structural", "engine_ok", "hands_ok", "arms_ok", "render_gate",
@@ -988,7 +1259,8 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
                    attributes=[dict(a, line=(attrdesc.line(ctx.defs.get(a["name"].lower(), {}), a["value"], ctx.L) or [None])[0])
                                for a in attrs],
                    card_lines=lines, colours=dict(assign=assign, hues=[round(h) for h in hues]),
-                   sounds=snd, gate=gate, recipe=recipe, assets=manifest,
+                   sounds=snd, gate=gate, assets=manifest,
+                   recipe={k: v for k, v in recipe.items() if k not in ("donor", "_history", "_base_attrs")},
                    asset_bytes=sum(m_["bytes"] for m_ in manifest), asset_bz2=bz_total)
     json.dump(summary, open(os.path.join(out_dir, "summary.json"), "w"), indent=1, default=str)
     return summary

@@ -218,10 +218,15 @@ def cmd_generate(a):
     seed = a.seed if a.seed is not None else int(dt.datetime.now().strftime("%Y%m%d%H"))
     rng = random.Random(seed)
     if recipes is None:
-        recipes = [dict(label="nightly", slot=sl) for sl in nightly_slots(rng, st, a.count or c["daily_count"])]
+        recipes = [dict(label="bonus" if getattr(a, "bonus", False) else "nightly", slot=sl)
+                   for sl in nightly_slots(rng, st, a.count or c["daily_count"])]
     taken_classes = {c_ for w in keep for c_ in w["classes"]}
     prev_types, recent_types = type_history(st, dt.date.today().isoformat())
     taken_types, taken_slots = set(), set()
+    # long cooldowns on models / item classes / classes / stat gimmicks (user 2026-11-28; tools/varietyrules.py)
+    import varietyrules as VR
+    hist = VR.History.from_catalogue(st, dt.date.today())
+    failed_models = set()
     made = []
     out_of_time = False
     for r in recipes:
@@ -237,15 +242,22 @@ def cmd_generate(a):
             save_state(st)                                   # reservation persists before any work
             out = os.path.join(QUEUE, "pending", str(di))
             try:
-                s = pipeline.make_weapon(ctx, di, rng, out, dict(
-                    r, avoid_classes=sorted(taken_classes), avoid_types=sorted(prev_types | taken_types),
-                    recent_types=recent_types, taken_slots=sorted(taken_slots)), used)
+                rx = dict(r, avoid_classes=sorted(taken_classes), avoid_types=sorted(prev_types | taken_types),
+                          recent_types=recent_types, taken_slots=sorted(taken_slots), _history=hist)
+                if r.get("label") in ("nightly", "bonus") and r.get("slot"):
+                    donor, cl = pipeline.plan_weapon(ctx, rng, r["slot"], hist, taken_classes, failed_models)
+                    rx.update(donor=donor, **{"class": cl})
+                    print("plan", r["slot"], cl, donor["src"], donor["id"], donor["kv"].get("item_class"),
+                          VR.model_key(donor["mp"]))
+                s = pipeline.make_weapon(ctx, di, rng, out, rx, used)
                 g = s["gate"] or {}
                 if not (g.get("structural") and g.get("render_gate")) or g.get("fallback"):
                     raise RuntimeError("gate not passed cleanly: %s" % g)
                 if a.first_deploy and set(s["classes"]) & taken_classes:
                     raise RuntimeError("class already used by another first-deploy candidate")
             except Exception as e:                           # failed weapon: burn the id, record, retry
+                if rx.get("donor"):
+                    failed_models.add(VR.model_key(rx["donor"]["mp"]))   # tonight: try another model
                 st["burned"].append(di)
                 journal(st, "generate_failed", defindex=di, error=repr(e)[:300])
                 save_state(st)
@@ -259,6 +271,7 @@ def cmd_generate(a):
         if s is None:
             continue
         taken_classes |= set(s["classes"])
+        hist.add_weapon(s["base"].get("model_player"), s.get("item_class"), list(s["classes"]), [])
         taken_types.add(pipeline.weapon_type(s["base"].get("item_class") if isinstance(s.get("base"), dict) else None))
         taken_slots.add(s["slot"])
         made.append(di)
@@ -372,7 +385,8 @@ def attribute_block(st):
         desc = r.get("desc") or r.get("desc_text")
         b = ['"%d"' % r["id"], "{", '	"name"	"%s"' % r["name"], '	"attribute_class"	"%s"' % r["cls"],
              '	"description_string"	"%s"' % desc, '	"description_format"	"%s"' % r["fmt"],
-             '	"effect_type"	"%s"' % r["effect"], '	"hidden"	"0"', '	"stored_as_integer"	"0"', "}"]
+             '	"effect_type"	"%s"' % r["effect"], '	"hidden"	"%d"' % (1 if r.get("hidden") else 0),
+             '	"stored_as_integer"	"%d"' % (1 if r.get("integer") else 0), "}"]
         out.append(NL.join(b))
     return NL.join(out) + NL
 
@@ -409,6 +423,7 @@ def main():
                    "ATTEMPT_MARGIN before this (nightly prepare budget)")
     g.add_argument("--seed", type=int)
     g.add_argument("--test-batch", action="store_true")
+    g.add_argument("--bonus", action="store_true", help="an extra weapon outside the nightly batch (recipe label 'bonus')")
     g.add_argument("--first-deploy", action="store_true")
     g.add_argument("--replace", type=int, help="with --first-deploy: reject this candidate and regenerate only its slot")
     sp.add_parser("list")

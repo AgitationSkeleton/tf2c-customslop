@@ -51,10 +51,17 @@ FAMILY = {
     "flame": {"tf_weapon_flamethrower"},
     "melee": {"tf_weapon_bat", "tf_weapon_bottle", "tf_weapon_fireaxe", "tf_weapon_club", "tf_weapon_knife",
               "tf_weapon_fists", "tf_weapon_shovel", "tf_weapon_wrench", "tf_weapon_bonesaw", "tf2c_weapon_umbrella",
-              "tf2c_weapon_scythe", "tf2c_weapon_anchor", "tf2c_weapon_chains", "tf2c_weapon_taser"},
+              "tf2c_weapon_scythe", "tf2c_weapon_anchor", "tf2c_weapon_chains", "tf2c_weapon_taser", "saxxy"},
+    # 2026-11-28 (user: every weapon on the server is eligible): thrown / support weapons keep their
+    # own behaviour; the stat roller's relevance tags limit them to stats that work on them
+    "throwable": {"tf_weapon_grenade_mirv", "tf2c_weapon_brick", "tf_weapon_jar", "tf2c_weapon_heallauncher"},
+    "medigun": {"tf_weapon_medigun"},
+    "consumable": {"tf_weapon_lunchbox", "tf_weapon_buff_item"},
 }
+FAMILY["projectile"].add("tf_weapon_shotgun_building_rescue")
 CLIPLESS = {"tf2c_weapon_doubleshotgun", "tf_weapon_minigun", "tf_weapon_flamethrower", "tf_weapon_sniperrifle",
-            "tf_weapon_compound_bow"}
+            "tf_weapon_compound_bow", "tf_weapon_medigun", "tf_weapon_lunchbox", "tf_weapon_buff_item",
+            "tf_weapon_jar", "tf2c_weapon_brick", "tf_weapon_grenade_mirv"}
 
 # (attribute class, positive name, negative name, lo, hi, kind) ; kind: mult | add | flag
 # Ranges are the CONFIGURABLE defaults ("uncapped" = widen them in config); the safety caps

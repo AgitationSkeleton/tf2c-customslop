@@ -20,7 +20,7 @@ import kv
 
 import loc
 
-TF2CC_SRCS = {"of_merc", "marxvee"}                     # donors that are tf2cc's Merc/MarxVee items
+TF2CC_SRCS = {"of_merc", "marxvee", "tf2cc"}                   # donors that are tf2cc's Merc/MarxVee items
 MERC_STATIC = {"custom hand viewmodel"}
 STOCK_SRCS = {"tf2c", "aprilfools"}                     # donors whose own type token may be kept
 _MERC_WORD = re.compile(r"\bmercenary\b", re.I)

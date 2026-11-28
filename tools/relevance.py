@@ -118,6 +118,8 @@ ITEM_TAGS = {   # 5205 item_class -> mechanics it provides
     "tf2c_weapon_doubleshotgun": {"bullets", "ammo"},
     "tf2c_weapon_aagun": {"bullets", "ammo", "clip"},
     "tf_weapon_knife": {"melee", "backstab"},
+    "tf_weapon_shotgun_building_rescue": {"projectile", "clip", "ammo", "engineer"},
+    "tf_weapon_medigun": {"medigun"},
 }
 FAMILY_TAGS = {
     "hitscan": {"bullets", "ammo", "clip"},
@@ -126,6 +128,9 @@ FAMILY_TAGS = {
     "projectile": {"projectile", "clip", "ammo"},
     "flame": {"flame", "airblast", "fire", "ammo"},
     "melee": {"melee"},
+    "throwable": {"projectile", "ammo"},
+    "medigun": {"medigun"},
+    "consumable": set(),
 }
 CLASS_TAGS = {
     "Engineer": {"engineer"}, "Spy": {"spy"}, "Medic": {"medic_or_any_hit"}, "Scout": {"scout_or_scattergun"},

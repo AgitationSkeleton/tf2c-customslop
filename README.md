@@ -13,8 +13,9 @@ credentials**; it reads your own installs at run time (see CREDITS.md).
 ## Showcase
 
 Item cards exactly as CustomSlop renders them (icon, name, TF2-style stats, generated
-description). Stats are rolled uniformly over each attribute's whole working range, so
-absurdly strong, absurdly weak and contradictory weapons are intended.
+description). Stats are random over each attribute's whole working range (mild and extreme
+values alike), with long cooldowns on models, classes and gimmicks so a week of weapons doesn't
+repeat itself; absurdly strong, absurdly weak and contradictory weapons are intended.
 
 The images are renders of the generated weapons (game content from TF2 Classified and the donor
 sources in CREDITS.md, drawn by CustomSlop's own renderer); no game files are included.
@@ -46,33 +47,43 @@ per donor. Each recolour of the same model is pushed away from that model's earl
 
 ## Pipeline (one weapon)
 
-1. **Roll**: the weapon's slot first (each night's batch covers primary, secondary and melee in
-   random order, extra weapons go to the slots the catalogue has fewest of, and a re-rolled weapon
-   keeps its slot - otherwise donors that pass the gates more easily, mostly melee, win by
-   survival), then a donor weapon for that slot (TF2C stock, April Fools, optional Open Fortress /
-   MarxVee / presplit / TF2 Classic beta donors), its class(es) (sometimes an ill-fitting or extra
-   class; the item class must be native to that slot for every class it is given to), and
-   3-8 attributes drawn from **every** attribute in the schema, MvM upgrades included
-   (`tools/attrpool.py`: allowed / guarded / excluded, each exclusion with its reason; useless-on-
-   this-base attributes stay allowed but weighted low).
-   **Relevance** (`tools/relevance.py`): every attribute is tagged with what it needs to do
-   anything (a mechanic such as clip, bullets, explosive, sticky, flame, airblast, backstab,
-   minigun, sniper rifle, medigun; a class system such as Engineer buildings or Spy cloak; or
-   nothing on any CustomSlop item), and each weapon provides tags from its item class, family, slot
-   and class. Rolls are drawn from the relevant attributes, with at least one meaningful upside and
-   one meaningful downside, class-flavoured themes weighted up (Medic heal/uber, Spy cloak/backstab,
-   Engineer buildings, Pyro afterburn/airblast, Sniper charge/headshot, Heavy spin-up, Demo
-   stickies, Scout speed/jump, Soldier blast/rocket jump), sensible values with occasional big
-   swings, and one deliberately irrelevant "comedy" stat on ~30% of weapons.
-   `tools/statreport.py` compares the old and new rollers on the same donors.
-   **Only working, weapon-scoped attributes** (`tools/attrscope.py`, needs `tf2c_source_dir`):
-   every attribute class is classified from the TF2C game source's `CALL_ATTRIB_HOOK` call sites.
-   Rolled attributes must be read on the weapon itself or on the active weapon, and actually read
-   for the item's class; attributes read on the player (e.g. `mult_deploy_time`, holster time, max
-   health, damage taken) act on every weapon and across lives, so they are never rolled, nor are
-   attributes with no read site. `tools/attrtable.py` writes the table, `tools/attrtest.py` A/B
-   tests scope on an isolated server. Comedy (do-nothing) stats are off (`comedy_share`).
-   CustomSlop's own VScript effects are only rolled with `vscript_installed`.
+1. **Roll** (`tools/pipeline.py`, `tools/varietyrules.py`):
+   * **Slot.** Each night's batch covers primary, secondary and melee in random order; extra weapons
+     go to the slots the catalogue has fewest of.
+   * **Class.** The eligible class used least over the last 7 days (none twice in a night), so
+     every class, Civilian included, gets weapons in turn.
+   * **Donor.** Every weapon with a model on the server that CustomSlop didn't make: TF2C stock
+     (prefabs resolved), April Fools, and optional tf2cc / Open Fortress / MarxVee / presplit / TF2
+     Classic beta items. A donor's model is skipped for 28 days after it was used, and its weapon
+     type for 7, while fresher ones exist.
+   * **Origin slot and behaviour.** A weapon stays in its donor's own slot and keeps the donor's
+     own item class. The only substitutes are exact behaviour twins: the per-class shotgun and
+     pistol entities, and the generic swing melees.
+   * **Who can get it.** A class may receive the weapon only if all three checks pass: the client's
+     slot keys still work (weapon bucket), the class can taunt with it, and its player model has
+     the weapon's third-person activity set (schema `anim_slot`, else the weapon script's
+     `WeaponType`), so it never T-poses.
+   * **Base behaviour.** The donor's own attributes (pellets, clip override, fire rate…) are
+     carried over as hidden CustomSlop attribute definitions, so the weapon fires like its origin.
+     The rolled stats are tweaks on top.
+   * **Stats.** 3-6 working stats, drawn **mechanic group first** (crit, damage, fire rate, ammo,
+     shot, class-specific, sustain, defence, mobility, on-hit), at most one per group, at least one
+     damage/firing stat. Near-duplicate stats share a gimmick key (every "crits while airborne"
+     variant is one key), and a gimmick used in the last 14 days is skipped while fresh ones
+     exist; when a weapon runs out of fresh gimmicks it gets more firing numbers instead.
+     Weapons that never deal damage (mediguns, lunchboxes, banners) only roll stats that act on
+     the wielder. 0-2 deliberate joke stats come on top.
+   * **Values.** Uniform over each stat's whole working range, in log space for wide ranges, so a
+     mild x1.3 is as likely per doubling as an absurd x8 on either side of 1.0 (at least +/-15%).
+     Absurdly strong, absurdly weak and contradictory weapons are intended.
+   * **Tooling.** `tools/varietysim.py` runs the real planner and roller for weeks of simulated
+     nights to compare cooldown lengths. Applicable stats come from three filters:
+     * **Relevance** (`tools/relevance.py`): an attribute only rolls where its mechanic exists
+       (clip, explosive, sticky, flame, backstab, Engineer buildings, ...).
+     * **Scope** (`tools/attrscope.py`, needs `tf2c_source_dir`): only attributes read on the
+       weapon itself or on the active weapon, for the item's class, from the TF2C game source's
+       `CALL_ATTRIB_HOOK` call sites.
+     * **Whitelist** (`tools/attreffect.py`): a reviewed list of stats with a visible effect.
 2. **Mutate** (`tools/mutate.py`): binary edits of the compiled model, no decompile. Droop, twist,
    bend, blunderbuss flare, distended barrels, squash, wobble, stretch and per-part rescaling.
    Long low-poly parts deform piecewise-affinely (no faceting). The grip region and everything
