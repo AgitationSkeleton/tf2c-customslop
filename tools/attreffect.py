@@ -31,6 +31,12 @@ JOKE_MAX = 2
 PELLETS = r"shotgun|scattergun|minigun"
 STICKY = r"pipebomblauncher"
 GRENADE = r"grenadelauncher|pipebomblauncher|cyclops|mirv"
+# research 2026-12-01 (sig_research_projectile.md section 5): fuse_mult on a sticky turns its FLT_MAX
+# timer into a finite/inf one (proxy mines never arm, the overflow logic misfires) -> not stickies;
+# grenade no bounce / detonation damage / detonate mode are read only by the PIPE class
+# (CTFGrenadePipebombProjectile, which the Cyclops grenade derives from): dead on stickies + MIRV
+FUSE = r"grenadelauncher|cyclops|mirv"
+PIPE = r"grenadelauncher|cyclops"
 FLAME = r"flamethrower"
 SNIPER = r"sniperrifle"
 
@@ -88,7 +94,6 @@ SPEC = {
     "headshot is minicrit": ok(1, 1),
     "damage penalty on bodyshot": ok(req=SNIPER),
     "sniper full charge damage bonus": ok(req=SNIPER),
-    "sniper no charge": ok(1, 1, req=SNIPER),
     "scoped firerate penalty": ok(req=SNIPER),
     "sniper charge per sec": ok(req=SNIPER),
     "SRifle Charge rate increased": ok(req=SNIPER),
@@ -120,11 +125,13 @@ SPEC = {
     "spread penalty": ok(),
     "weapon spread bonus": ok(),
     "mod horizontal spread": ok(1, 1, req=r"shotgun|scattergun", note="buckshot weapons only"),
-    "projectile penetration": ok(1, 1),
-    "projectile penetration heavy": ok(1, 10),
+    # FireArrow only, and only == 1 (C24 tf_weaponbase_gun.cpp:1543-1548): arrows, value exactly 1
+    "projectile penetration": ok(1, 1, req=r"compound_bow"),
     # ---- projectiles / explosives ----------------------------------------------------------
-    "Projectile speed increased": ok(),
-    "Projectile speed decreased": ok(),
+    # dead on the Cyclops (no GetProjectileSpeed override, script has no ProjectileSpeed); per-class
+    # working ranges (coilgun squared, bow / sticky only scale the uncharged speed): CLASS_CLAMP
+    "Projectile speed increased": ok(req=r"^(?!.*cyclops)"),
+    "Projectile speed decreased": ok(req=r"^(?!.*cyclops)"),
     "Blast radius increased": ok(),
     "Blast radius decreased": ok(),
     "blast dmg to self increased": ok(),
@@ -132,21 +139,19 @@ SPEC = {
     # self blast damage only when the damage carries the weapon (tf_gamerules no_self_blast_dmg read
     # on info.GetWeapon()); the Cyclops grenades' explosions do not, so the stat read false there.
     "no self blast dmg": ok(1, 1, req=r"^(?!.*cyclops)"),
-    "rocket jump damage reduction weapon": ok(0.01, 0.95, note="positive = LESS self damage (old roll 1.1-1.5 = more)"),
     "self dmg push force increased": ok(),
     "self dmg push force decreased": ok(),
     "rocket gravity": ok(0.05, 4.0, req=r"rocketlauncher"),
-    "fuse bonus": ok(req=GRENADE),
-    "grenade detonation damage penalty": ok(req=GRENADE),
-    "grenade no bounce": ok(1, 1, req=GRENADE),
-    "sticky air burst mode": ok(2, 2, req=GRENADE, note="TF_DETMODE_FIZZLEONWORLD; 1 (old roll) is unused"),
+    "fuse bonus": ok(req=FUSE),
+    "grenade detonation damage penalty": ok(req=PIPE),
+    "grenade no bounce": ok(1, 1, req=PIPE),
+    "sticky air burst mode": ok(2, 2, req=PIPE, note="TF_DETMODE_FIZZLEONWORLD; 1 (old roll) is unused"),
     "max pipebombs increased": ok(1, 24, req=STICKY),
     "max pipebombs decreased": ok(-7, -1, req=STICKY, note="base 8; old roll -5..-30 left none"),
     "stickybomb charge rate": ok(req=STICKY),
     "sticky fizzles": ok(1, 1, req=STICKY),
     # ---- flamethrower ----------------------------------------------------------------------
     "airblast disabled": ok(1, 1, req=FLAME),
-    "mod flamethrower push": ok(1, 1, req=FLAME),
     "airblast cost increased": ok(1.05, 10.0, req=FLAME),
     "airblast cost decreased": ok(0.05, 0.95, req=FLAME, note="was rolled above 1 (= more expensive)"),
     "flame size bonus": ok(1.05, 5.0, req=FLAME),
@@ -169,8 +174,6 @@ SPEC = {
     "dmg taken from fire reduced on active": ok(),
     "less flinching when active": ok(),
     "more flinching when active": ok(),
-    "healing received on active bonus": ok(),
-    "healing received on active penalty": ok(),
     "health from packs increased on active": ok(),
     "health from packs decreased on active": ok(),
     "medigun healing received on active bonus": ok(),
@@ -216,8 +219,51 @@ DROPPED = {
     "charge time decreased": "coilgun only; the 'decreased' definition rolled positive = increase",
     "lifesteal crit": "description ('charged attacks hit multiple enemies') is not what it does",
     "energy weapon no ammo": "energy-weapon only path",
-    "effect bar recharge rate increased": "no CustomSlop item has an effect bar",
+    "effect bar recharge rate increased": "generic roll off: signature.py rolls it per kind (MIRV, taser, jar, brick)",
+    # research 2026-12-01: classes not in the live 5205 server.dll / dead for every item class
+    "projectile penetration heavy": "any value != 1 is dead (FireArrow only checks == 1); text says 'bullets'",
+    "rocket jump damage reduction weapon": "rocket_jump_dmg_reduction_weapon is not in the 5205 server.dll (dead live)",
+    "mod flamethrower push": "set_flamethrower_push_disabled is not in the 5205 dlls (dead live; item 26149 rolled it)",
+    "sniper no charge": "unimplemented_mod_sniper_no_charge is not in the 5205 dlls (dead live)",
+    "healing received on active bonus": "mult_healing_received_active is not in the 5205 server.dll (dead live; rolled 6x)",
+    "healing received on active penalty": "mult_healing_received_active is not in the 5205 server.dll (dead live)",
 }
+
+# per item class working ranges for a generic definition (research 2026-12-01): applied after the
+# value roll; (attribute class regex, item class regex, lo, hi)
+CLASS_CLAMP = [
+    (r"^mult_projectile_speed$", r"coilgun", 0.6, 1.7),        # applied twice (v^2); < 1 kills bounces
+    (r"^mult_projectile_speed$", r"compound_bow", 0.35, 1.4),  # > 1.44 makes drawing SLOW the arrow
+    (r"^mult_projectile_speed$", r"pipebomblauncher", 0.35, 2.6),  # > 2.67 makes charging slow it
+]
+
+# override_projectile_type (not rolled by the v3 roller; kept for any future use), LIVE numbering
+# (analysis/projectile_types_5205.json): 1 bullet, 2 rocket, 5 syringe, 6 flare, 31 nail, 32 brick,
+# 33 coil, 39 dart anywhere; 3 pipe / 34 mirv only on donors whose script has DamageRadius (else a
+# zero-radius dud); 4 sticky ONLY on tf_weapon_pipebomblauncher (elsewhere they never detonate:
+# entity build-up); 17 cannonball fires nothing in the 2024 code - removed
+PROJECTILE_OVERRIDE_ANY = {1, 2, 5, 6, 31, 32, 33, 39}
+PROJECTILE_OVERRIDE_RADIUS = {3, 34}
+
+
+def projectile_override_ok(value, item_class, damage_radius):
+    if value in PROJECTILE_OVERRIDE_ANY:
+        return True
+    if value == 4:
+        return bool(re.search(r"pipebomblauncher", item_class or ""))
+    if value in PROJECTILE_OVERRIDE_RADIUS:
+        return bool(damage_radius)
+    return False
+
+
+def clamp_for(p, item_class, v):
+    """CLASS_CLAMP for this item class (numbers only)."""
+    if not isinstance(v, (int, float)) or not item_class:
+        return v
+    for crx, irx, lo, hi in CLASS_CLAMP:
+        if re.search(crx, p.get("cls") or "") and re.search(irx, item_class, re.I):
+            v = round(min(max(v, lo), hi), 2)
+    return v
 
 
 
@@ -289,6 +335,13 @@ CONFLICTS = [
     ({"set_detonate_mode"}, {"grenade_no_bounce"}),                         # fizzles on the first surface anyway
     ({"energy_weapon_no_ammo"}, {"mod_ammo_per_shot", "mult_clipsize"}),
     ({"mod_no_dmg_falloff"}, {"crit_dmg_falloff"}),                         # no falloff left for crits to follow
+    # signature.py (research 2026-12-01): a sticky that never sticks never arms as a mine; one mine
+    # type per launcher; two Alt-Fire overrides; no charge ramp left for a charge time to shape
+    ({"stickies_dont_stick"}, {"mod_sticky_is_proxy", "mod_sticky_is_landmine", "mod_sticky_is_tripwire"}),
+    ({"mod_sticky_is_proxy"}, {"mod_sticky_is_landmine", "mod_sticky_is_tripwire"}),
+    ({"mod_sticky_is_landmine"}, {"mod_sticky_is_tripwire"}),
+    ({"mod_sticky_no_detonation"}, {"mod_sticky_fizzles"}),
+    ({"chargeweapon_no_extra_speed"}, {"stickybomb_charge_rate"}),
 ]
 
 

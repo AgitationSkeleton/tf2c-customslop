@@ -1,0 +1,3389 @@
+{
+ "generated": "sigverify.py",
+ "crash_run": {
+  "ok": true,
+  "items": 311,
+  "held_ok": 303,
+  "never_held": [
+   28307,
+   28308,
+   28309,
+   28310,
+   28311,
+   28312,
+   28368,
+   28369
+  ],
+  "bad_lines": [
+   "Changing collision rules within a callback is likely to cause crashes!",
+   "Changing collision rules within a callback is likely to cause crashes!",
+   "Changing collision rules within a callback is likely to cause crashes!",
+   "Changing collision rules within a callback is likely to cause crashes!",
+   "Changing collision rules within a callback is likely to cause crashes!",
+   "Changing collision rules within a callback is likely to cause crashes!"
+  ],
+  "died": false
+ },
+ "class_notes": {
+  "lunchbox": "every class eats a tf_weapon_lunchbox in 5205 (Engineer 100->125, Soldier 100->200, Heavy 100->220); the SDK's Heavy-only gate is not live - no eligibility restriction",
+  "medigun": "a medigun on a Soldier deploys its uber (cond 5 TF_COND_INVULNERABLE) - no class gate",
+  "umbrella": "a Soldier holding the umbrella boosts teammates (no class gate); the boost cooldown survives a respawn / a new umbrella (it is per player)",
+  "set_charge_type 6": "deploying a medigun with set_charge_type 6 CRASHES the 5205 server (out-of-range g_MedigunEffects index) - signature.check() only allows 1, 2, 4, 5"
+ },
+ "conds": {
+  "TF_COND_INVALID": -1,
+  "TF_COND_AIMING": 0,
+  "TF_COND_ZOOMED": 1,
+  "TF_COND_DISGUISING": 2,
+  "TF_COND_DISGUISED": 3,
+  "TF_COND_STEALTHED": 4,
+  "TF_COND_INVULNERABLE": 5,
+  "TF_COND_TELEPORTED": 6,
+  "TF_COND_TAUNTING": 7,
+  "TF_COND_INVULNERABLE_WEARINGOFF": 8,
+  "TF_COND_STEALTHED_BLINK": 9,
+  "TF_COND_SELECTED_TO_TELEPORT": 10,
+  "TF_COND_CRITBOOSTED": 11,
+  "TF_COND_TMPDAMAGEBONUS": 12,
+  "TF_COND_FEIGN_DEATH": 13,
+  "TF_COND_PHASE": 14,
+  "TF_COND_STUNNED": 15,
+  "TF_COND_OFFENSEBUFF": 16,
+  "TF_COND_SHIELD_CHARGE": 17,
+  "TF_COND_DEMO_BUFF": 18,
+  "TF_COND_ENERGY_BUFF": 19,
+  "TF_COND_RADIUSHEAL": 20,
+  "TF_COND_HEALTH_BUFF": 21,
+  "TF_COND_BURNING": 22,
+  "TF_COND_HEALTH_OVERHEALED": 23,
+  "TF_COND_URINE": 24,
+  "TF_COND_BLEEDING": 25,
+  "TF_COND_DEFENSEBUFF": 26,
+  "TF_COND_MAD_MILK": 27,
+  "TF_COND_MEGAHEAL": 28,
+  "TF_COND_REGENONDAMAGEBUFF": 29,
+  "TF_COND_MARKEDFORDEATH": 30,
+  "TF_COND_NOHEALINGDAMAGEBUFF": 31,
+  "TF_COND_SPEED_BOOST": 32,
+  "TF_COND_CRITBOOSTED_PUMPKIN": 33,
+  "TF_COND_CRITBOOSTED_USER_BUFF": 34,
+  "TF_COND_CRITBOOSTED_DEMO_CHARGE": 35,
+  "TF_COND_SODAPOPPER_HYPE": 36,
+  "TF_COND_CRITBOOSTED_FIRST_BLOOD": 37,
+  "TF_COND_CRITBOOSTED_BONUS_TIME": 38,
+  "TF_COND_CRITBOOSTED_CTF_CAPTURE": 39,
+  "TF_COND_CRITBOOSTED_ON_KILL": 40,
+  "TF_COND_CANNOT_SWITCH_FROM_MELEE": 41,
+  "TF_COND_DEFENSEBUFF_NO_CRIT_BLOCK": 42,
+  "TF_COND_REPROGRAMMED": 43,
+  "TF_COND_CRITBOOSTED_RAGE_BUFF": 44,
+  "TF_COND_DEFENSEBUFF_HIGH": 45,
+  "TF_COND_SNIPERCHARGE_RAGE_BUFF": 46,
+  "TF_COND_DISGUISE_WEARINGOFF": 47,
+  "TF_COND_MARKEDFORDEATH_SILENT": 48,
+  "TF_COND_DISGUISED_AS_DISPENSER": 49,
+  "TF_COND_SAPPED": 50,
+  "TF_COND_INVULNERABLE_HIDE_UNLESS_DAMAGED": 51,
+  "TF_COND_INVULNERABLE_USER_BUFF": 52,
+  "TF_COND_HALLOWEEN_BOMB_HEAD": 53,
+  "TF_COND_HALLOWEEN_THRILLER": 54,
+  "TF_COND_RADIUSHEAL_ON_DAMAGE": 55,
+  "TF_COND_CRITBOOSTED_CARD_EFFECT": 56,
+  "TF_COND_INVULNERABLE_CARD_EFFECT": 57,
+  "TF_COND_MEDIGUN_UBER_BULLET_RESIST": 58,
+  "TF_COND_MEDIGUN_UBER_BLAST_RESIST": 59,
+  "TF_COND_MEDIGUN_UBER_FIRE_RESIST": 60,
+  "TF_COND_MEDIGUN_SMALL_BULLET_RESIST": 61,
+  "TF_COND_MEDIGUN_SMALL_BLAST_RESIST": 62,
+  "TF_COND_MEDIGUN_SMALL_FIRE_RESIST": 63,
+  "TF_COND_STEALTHED_USER_BUFF": 64,
+  "TF_COND_MEDIGUN_DEBUFF": 65,
+  "TF_COND_STEALTHED_USER_BUFF_FADING": 66,
+  "TF_COND_BULLET_IMMUNE": 67,
+  "TF_COND_BLAST_IMMUNE": 68,
+  "TF_COND_FIRE_IMMUNE": 69,
+  "TF_COND_PREVENT_DEATH": 70,
+  "TF_COND_MVM_BOT_STUN_RADIOWAVE": 71,
+  "TF_COND_HALLOWEEN_SPEED_BOOST": 72,
+  "TF_COND_HALLOWEEN_QUICK_HEAL": 73,
+  "TF_COND_HALLOWEEN_GIANT": 74,
+  "TF_COND_HALLOWEEN_TINY": 75,
+  "TF_COND_HALLOWEEN_IN_HELL": 76,
+  "TF_COND_HALLOWEEN_GHOST_MODE": 77,
+  "TF_COND_MINICRITBOOSTED_ON_KILL": 78,
+  "TF_COND_OBSCURED_SMOKE": 79,
+  "TF_COND_PARACHUTE_ACTIVE": 80,
+  "TF_COND_BLASTJUMPING": 81,
+  "TF_COND_HALLOWEEN_KART": 82,
+  "TF_COND_HALLOWEEN_KART_DASH": 83,
+  "TF_COND_BALLOON_HEAD": 84,
+  "TF_COND_MELEE_ONLY": 85,
+  "TF_COND_SWIMMING_CURSE": 86,
+  "TF_COND_FREEZE_INPUT": 87,
+  "TF_COND_HALLOWEEN_KART_CAGE": 88,
+  "TF_COND_DONOTUSE_0": 89,
+  "TF_COND_RUNE_STRENGTH": 90,
+  "TF_COND_RUNE_HASTE": 91,
+  "TF_COND_RUNE_REGEN": 92,
+  "TF_COND_RUNE_RESIST": 93,
+  "TF_COND_RUNE_VAMPIRE": 94,
+  "TF_COND_RUNE_REFLECT": 95,
+  "TF_COND_RUNE_PRECISION": 96,
+  "TF_COND_RUNE_AGILITY": 97,
+  "TF_COND_GRAPPLINGHOOK": 98,
+  "TF_COND_GRAPPLINGHOOK_SAFEFALL": 99,
+  "TF_COND_GRAPPLINGHOOK_LATCHED": 100,
+  "TF_COND_GRAPPLINGHOOK_BLEEDING": 101,
+  "TF_COND_AFTERBURN_IMMUNE": 102,
+  "TF_COND_RUNE_KNOCKOUT": 103,
+  "TF_COND_RUNE_IMBALANCE": 104,
+  "TF_COND_CRITBOOSTED_RUNE_TEMP": 105,
+  "TF_COND_PASSTIME_INTERCEPTION": 106,
+  "TF_COND_SWIMMING_NO_EFFECTS": 107,
+  "TF_COND_PURGATORY": 108,
+  "TF_COND_RUNE_KING": 109,
+  "TF_COND_RUNE_PLAGUE": 110,
+  "TF_COND_RUNE_SUPERNOVA": 111,
+  "TF_COND_PLAGUE": 112,
+  "TF_COND_KING_BUFFED": 113,
+  "TF_COND_TEAM_GLOWS": 114,
+  "TF_COND_KNOCKED_INTO_AIR": 115,
+  "TF_COND_COMPETITIVE_WINNER": 116,
+  "TF_COND_COMPETITIVE_LOSER": 117,
+  "TF_COND_HEALING_DEBUFF": 118,
+  "TF_COND_PASSTIME_PENALTY_DEBUFF": 119,
+  "TF_COND_GRAPPLED_TO_PLAYER": 120,
+  "TF_COND_GRAPPLED_BY_PLAYER": 121,
+  "TF_COND_PARACHUTE_DEPLOYED": 122,
+  "TF_COND_GAS": 123,
+  "TF_COND_BURNING_PYRO": 124,
+  "TF_COND_ROCKETPACK": 125,
+  "TF_COND_LOST_FOOTING": 126,
+  "TF_COND_AIR_CURRENT": 127,
+  "TF_COND_HALLOWEEN_HELL_HEAL": 128,
+  "TF_COND_POWERUPMODE_DOMINANT": 129,
+  "TF_COND_IMMUNE_TO_PUSHBACK": 130
+ },
+ "entries": {
+  "medigun_charge_megaheal": {
+   "status": "verified",
+   "evidence": "set_charge_type 2: deploy gives the Medic cond 28 TF_COND_MEGAHEAL (Quick-Fix uber) - 5205 kept the SDK index, not TF2C 2024's RADIAL_UBER",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 2,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_charge_bullet": {
+   "status": "broken",
+   "evidence": "set_charge_type 3: SecondaryAttack never deploys (m_bChargeRelease stays false) - the uber is lost; needs medigun mode 3 (Vaccinator), not rolled",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 3,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_charge_blast": {
+   "status": "verified",
+   "evidence": "set_charge_type 4: deploy gives cond 59 TF_COND_MEDIGUN_UBER_BLAST_RESIST",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 4,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_charge_fire": {
+   "status": "verified",
+   "evidence": "set_charge_type 5: deploy gives cond 60 TF_COND_MEDIGUN_UBER_FIRE_RESIST",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 5,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_landmine": {
+   "status": "verified",
+   "evidence": "mod_sticky_is_landmine: mine model w_minebomb, an enemy placed on it -> it exploded (hp 603->489)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_nodet": {
+   "status": "verified",
+   "evidence": "mod_sticky_no_detonation: Alt-Fire left the stickybomb in place (control: detonated)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_nostick": {
+   "status": "verified",
+   "evidence": "stickies_dont_stick: m_bTouched stays 0 and the bomb rolled ~300 u",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_proxy": {
+   "status": "needs_test",
+   "evidence": "mod_sticky_is_proxy: mine model, explodes on an enemy on top (603->485) - works, but the live text says 'laser' and the laser was not observed",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_tripwire": {
+   "status": "needs_test",
+   "evidence": "mod_sticky_is_tripwire: mine model, explodes on an enemy on top - laser not observed",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flare_lifetime": {
+   "status": "verified",
+   "evidence": "rocket_lifetime 0.3 on the flare gun: flare gone after <0.23 s, an enemy 110 u beside the burst point took damage and got cond 22 TF_COND_BURNING (control flare: no damage)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "rocket_lifetime": {
+   "status": "needs_test",
+   "evidence": "rocket_lifetime 0.3 on the rocket launcher: rocket removed early but the enemy beside the burst point took NO damage (control rocket: 62 damage) - inconclusive / may only fizzle",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.15,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "gl_impact": {
+   "status": "verified",
+   "evidence": "set_detonate_mode 3: the pipe exploded on first ground contact (enemy 603->557, self 175->105); control pipe still bouncing 0.5 s later",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 3,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "cyc_impact": {
+   "status": "needs_test",
+   "evidence": "set_detonate_mode 3 shown on the grenade launcher only (Cyclops inherits the pipe class: untested)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 3,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "bow_firearrows": {
+   "status": "verified",
+   "evidence": "mod_set_fire_arrows: tf2c_projectile_arrow m_bArrowAlight = 1 (control 0)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_cooldown-": {
+   "status": "verified",
+   "evidence": "umbrella_recharge_rate 0.5: next boost 8 s after a boost (control 16 s) - cooldown x v",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.25,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_cooldown+": {
+   "status": "verified",
+   "evidence": "same multiplier on the cooldown (0.5 -> 8 s measured; 2.0 case did not run: bot lookup)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_boost_speed": {
+   "status": "verified",
+   "evidence": "TF2C_COND_CIV_SPEED 1: the teammate got TF2C cond 137 instead of the default 143",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": "TF2C_COND_CIV_SPEED 1",
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_boost_heal": {
+   "status": "verified",
+   "evidence": "TF2C_COND_CIV_HEAL 1: the teammate got TF2C cond 145 instead of 143 (heal amount not measured)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": "TF2C_COND_CIV_HEAL 1",
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_boost_damage_dur": {
+   "status": "broken",
+   "evidence": "TF2C_COND_CIV_DAMAGE 2: the boost did NOT fire at all (no cond, no cooldown)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": "TF2C_COND_CIV_DAMAGE 2",
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": "TF2C_COND_CIV_DAMAGE 0.5",
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_boost_enemy_tranq": {
+   "status": "verified",
+   "evidence": "add_civ_boost_enemies 1 + TF2C_COND_TRANQUILIZED 1: the ENEMY Heavy got TF2C cond 136",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": "TF2C_COND_TRANQUILIZED 1",
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_boost_self": {
+   "status": "broken",
+   "evidence": "add_civ_boost_to_self 1: the boost did NOT fire at all - value format unknown",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_mode_choc": {
+   "status": "verified",
+   "evidence": "set_weapon_mode 1: max health 300 -> 350 after eating, heals in small bites",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_mode_steak": {
+   "status": "verified",
+   "evidence": "set_weapon_mode 2: no healing (100 HP stays 100), conds 19 TF_COND_ENERGY_BUFF + 41 (melee-only lock) after eating",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 2,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_mode_ammo": {
+   "status": "needs_test",
+   "evidence": "set_weapon_mode 5: eats and heals like stock; the ammo refill was not measured",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 5,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_addcond_speed": {
+   "status": "verified",
+   "evidence": "lunchbox_addcond '32 4': cond 32 TF_COND_SPEED_BOOST on the eater; ids match ETFCond",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": "32 4",
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": "32 8",
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_addcond_minicrit": {
+   "status": "needs_test",
+   "evidence": "same mechanism as the speed variant (cond 16 TF_COND_OFFENSEBUFF id confirmed), not run",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": "16 3",
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_heal+": {
+   "status": "verified",
+   "evidence": "lunchbox_healing_scale 4: 100 -> 220 HP after ~2 s (control 130)",
+   "source": "sigtest.py --mode probe",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_heal+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_heal-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_uber+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_uber-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_overheal_uber-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_ubertime+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 12,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_ubertime-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": -7,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": -1,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_overheal+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.2,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 2.5,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_overheal-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_decay+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 10.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_decay-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_charge_crit": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_mastery": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_overheal_expert": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_keep_uber": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 1.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "medigun_quickfix_mode": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 2,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "heallauncher_speed+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 2.5,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "heallauncher_speed-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.4,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "heallauncher_radius+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 2.5,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "heallauncher_radius-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.4,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "heallauncher_heal+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "heallauncher_uber+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "heallauncher_ubertime+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "buff_duration+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.2,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "buff_duration-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.3,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "buff_range+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "buff_range-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.3,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_heal-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_recharge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.15,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_recharge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_critboost": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_throw_small": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_throw_full": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 3,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_throwspeed+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.5,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "lunchbox_throwspeed-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 0.7,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "jar_recharge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "jar_recharge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "jar_snare": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.65,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 0.5,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "jar_extinguish": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 0.9,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "umbrella_boost_speed_dur": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": "TF2C_COND_CIV_SPEED 2",
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": "TF2C_COND_CIV_SPEED 0.5",
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "melee_range+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "melee_range-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.4,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "melee_bounds+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "melee_bounds-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.3,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "melee_smack-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "melee_smack+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "melee_deflect": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "taser_recharge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "taser_recharge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "taser_heal+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "taser_heal-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Medic",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "taser_noscale": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Medic",
+      "held": true
+     }
+    ]
+   }
+  },
+  "brick_charge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.05,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "brick_charge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "brick_recharge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "brick_recharge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "brick_minicrit_time": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Scout",
+      "held": true
+     },
+     {
+      "value": 1.5,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_fuse+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_fuse-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_charge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.05,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_charge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_flatspeed": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_recharge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_recharge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_bomblets+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 1.5,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 2.0,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 2.5,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_bomblets-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.5,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.75,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_scatter": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 100,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 800,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_pop": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 100,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 800,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_drag-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.05,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_drag+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.5,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_impact+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "mirv_impact-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_charge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.05,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_charge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_flatspeed": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_max+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 24,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_max-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": -7,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": -1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sticky_armtime-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": -0.6,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": -0.2,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "gl_fuse+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "gl_fuse-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "gl_nobounce": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "gl_shatter": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 2,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "gl_timerdmg-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.9,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "gl_timerdmg+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 1.66,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "cyclops_fuse+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "cyclops_fuse-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "cyc_nobounce": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "cyc_shatter": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 2,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "cyc_timerdmg-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Demoman",
+      "held": true
+     },
+     {
+      "value": 0.9,
+      "cls": "Demoman",
+      "held": true
+     }
+    ]
+   }
+  },
+  "rocket_gravity": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.05,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 2.0,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flare_gravity_flat": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.02,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 0.18,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flare_gravity_arc": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.6,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 2.0,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flare_nocrit": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "tranq_gravity_flat": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.02,
+      "cls": "Spy",
+      "held": false
+     },
+     {
+      "value": 0.12,
+      "cls": "Spy",
+      "held": false
+     }
+    ]
+   }
+  },
+  "tranq_gravity_arc": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.4,
+      "cls": "Spy",
+      "held": false
+     },
+     {
+      "value": 2.0,
+      "cls": "Spy",
+      "held": false
+     }
+    ]
+   }
+  },
+  "tranq_lifetime": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.3,
+      "cls": "Spy",
+      "held": false
+     },
+     {
+      "value": 4.0,
+      "cls": "Spy",
+      "held": false
+     }
+    ]
+   }
+  },
+  "coil_bounce+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 7,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "coil_bounce-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": -3,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": -1,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "coil_bouncedmg": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 5,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 60,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "coil_charge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": -1.2,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": -0.3,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "coil_charge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.3,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "coil_explode+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.5,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 10.0,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "coil_explode-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": -1.2,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": -0.3,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "bow_flatspeed": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "bow_pierce": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "bow_jumpdraw": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "bow_minicrit_head": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "bow_noheadshot": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flame_airblast_refire-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.25,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flame_airblast_refire+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flame_backcrit": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flame_cone+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 2.0,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flame_reverse": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "flame_dash": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_spinup+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_spinup-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_spindown-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_spindown+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_jump": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_noflinch": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_eatproj": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "minigun_spunresist": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.4,
+      "cls": "Heavy",
+      "held": true
+     },
+     {
+      "value": 0.9,
+      "cls": "Heavy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_charge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 4.0,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_charge-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_fullcharge+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.1,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 2.0,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_jumpzoom": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_noheadshot": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_onlyzoom": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_nozoomcrit": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_pierce": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "sniper_jarate": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 3,
+      "cls": "Sniper",
+      "held": true
+     },
+     {
+      "value": 8,
+      "cls": "Sniper",
+      "held": true
+     }
+    ]
+   }
+  },
+  "revolver_headcrit": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Spy",
+      "held": false
+     }
+    ]
+   }
+  },
+  "revolver_lastshot": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Spy",
+      "held": false
+     }
+    ]
+   }
+  },
+  "dbl_knock+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.5,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 5.0,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "dbl_knock-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.1,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 0.7,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  },
+  "scatter_knock": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Scout",
+      "held": true
+     }
+    ]
+   }
+  },
+  "rescue_pickup": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 25,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 150,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "knife_cloakkill": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 10,
+      "cls": "Spy",
+      "held": true
+     },
+     {
+      "value": 100,
+      "cls": "Spy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "knife_sanguisuge": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Spy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "knife_disguise": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1,
+      "cls": "Spy",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_construct+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_construct-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_repair+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_repair-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_upgrade-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.3,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 0.9,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_bldhp+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 2.5,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_sentrydmg+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.2,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 2.0,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_sentryrate+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.4,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 0.85,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_disprange+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.5,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_sentrykill_metal": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 10,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 100,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_metal+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 2.5,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "wrench_metal-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.4,
+      "cls": "Engineer",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Engineer",
+      "held": true
+     }
+    ]
+   }
+  },
+  "anchor_air-": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.2,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "anchor_air+": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 1.25,
+      "cls": "Soldier",
+      "held": true
+     },
+     {
+      "value": 3.0,
+      "cls": "Soldier",
+      "held": true
+     }
+    ]
+   }
+  },
+  "scythe_afterburn_self": {
+   "evidence": "",
+   "source": "",
+   "crash": {
+    "ok": true,
+    "cases": [
+     {
+      "value": 0.3,
+      "cls": "Pyro",
+      "held": true
+     },
+     {
+      "value": 0.8,
+      "cls": "Pyro",
+      "held": true
+     }
+    ]
+   }
+  }
+ }
+}

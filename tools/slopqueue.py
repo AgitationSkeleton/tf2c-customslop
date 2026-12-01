@@ -403,7 +403,10 @@ def attribute_block(st):
         b = ['"%d"' % r["id"], "{", '	"name"	"%s"' % r["name"], '	"attribute_class"	"%s"' % r["cls"],
              '	"description_string"	"%s"' % desc, '	"description_format"	"%s"' % r["fmt"],
              '	"effect_type"	"%s"' % r["effect"], '	"hidden"	"%d"' % (1 if r.get("hidden") else 0),
-             '	"stored_as_integer"	"%d"' % (1 if r.get("integer") else 0), "}"]
+             '	"stored_as_integer"	"%d"' % (1 if r.get("integer") else 0)]
+        if r.get("string"):                      # signature.py string stats ("COND mult", "id dur")
+            b.append('	"attribute_type"	"string"')
+        b.append("}")
         out.append(NL.join(b))
     return NL.join(out) + NL
 

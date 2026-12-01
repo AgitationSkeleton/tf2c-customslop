@@ -55,6 +55,7 @@ import attrscope  # noqa: E402
 import attreffect  # noqa: E402
 import taunts  # noqa: E402
 import slotrule  # noqa: E402
+import signature as SIG  # noqa: E402
 from generate import (CLASSES, CLASS_SLOTS, FAMILY, CLIPLESS, BASE_SCHEMA, AF_SCHEMA, load_schema)  # noqa: E402
 
 POOL = os.path.join(ROOT, "analysis", "attribute_pool_5205.json")
@@ -182,6 +183,10 @@ class Ctx:
         # VScript effects plus "display fixes" - an existing attribute_class re-declared with the
         # description format that makes the TF2/TF2C text read true for the rolled value
         self.attr_registry = cfg.get("_attr_registry", {})       # name -> {id, cls, fmt, effect, desc}
+        # every pool row by definition name, "excluded" ones too: signature.py reviews its own
+        # entries (a stock definition such as "lunchbox adds maxhealth bonus" is excluded from the
+        # generic roll but is the right text for one signature value)
+        self.pool_all = {p["name"]: p for p in json.load(open(POOL))}
 
     def _attr_info(self):
         """name.lower() -> dict(cls, integer, string, fmt, effect) for the stock 5205 schema and the live
@@ -225,6 +230,28 @@ class Ctx:
         d = self.attr_registry[name]
         self.defs[name] = dict(name=name, desc_text=d["desc_text"], fmt=d["fmt"], effect=d["effect"], hidden=False)
         return name
+
+    def _new_def(self, name, **row):
+        if name not in self.attr_registry:
+            used = {d["id"] for d in self.attr_registry.values()} | {25900}
+            self.attr_registry[name] = dict(row, id=max(used) + 1)
+        d = self.attr_registry[name]
+        self.defs[name] = dict(name=name, desc_text=d.get("desc_text", ""), fmt=d["fmt"], effect=d["effect"],
+                               hidden=bool(d.get("hidden")))
+        return name
+
+    def sig_def(self, e, vi=None):
+        """A VISIBLE CustomSlop definition for a signature stat (signature.py): an existing attribute
+        class with CustomSlop's own reviewed text and the description_format that applies the value
+        the way the entry means it (additive vs multiplier). Text is literal (like 25900)."""
+        text = SIG.text_of(e, vi)
+        return self._new_def(SIG.def_name(e, vi), cls=e["cls"], fmt=e["fmt"], effect=e["effect"], desc=text,
+                             desc_text=text, hidden=False, integer=False, string=bool(e["string"]))
+
+    def sig_extra_def(self, cls, string=False):
+        """A HIDDEN companion definition (e.g. add_civ_boost_enemies next to a boost override)."""
+        return self._new_def("customslop sigx %s" % cls, cls=cls, fmt="value_is_additive", effect="neutral", desc="",
+                             desc_text="", hidden=True, integer=False, string=bool(string))
 
     def _donors(self):
         """Every donor source (read-only; CustomSlop ships its own mutated copies under its own paths):
@@ -467,8 +494,23 @@ def roll_attributes_v1(ctx, rng, fam, slot, recipe, item_class=None, classes=())
 def finish_attributes(ctx, rng, chosen, fam, recipe, mild=False, big=()):
     out = []
     for p in chosen:
+        if "_sig" in p:                                # reviewed signature stat (signature.py): value preset
+            e, v = p["_sig"], p["_sig_value"]
+            if not isinstance(v, str):
+                v = guard(p, v)
+                if not SIG.check(e, v):
+                    continue
+            out.append(dict(name=p["name"], cls=p["cls"], value=v, disposition="signature", mvm=False, hidden=False,
+                            read=True, base_def=p["name"], signature=e["key"], sig_status=SIG.status_of(e),
+                            group="signature", gimmick=SIG.gk(e), needs="signature", relevant=True, joke=False))
+            for c2, v2, s2 in e["extra"]:
+                out.append(dict(name=ctx.sig_extra_def(c2, s2), cls=c2, value=v2, disposition="signature", mvm=False,
+                                hidden=True, read=True, base_def=c2, signature=e["key"], sig_status=SIG.status_of(e),
+                                group="signature", gimmick=SIG.gk(e), needs="signature", relevant=True, joke=False))
+            continue
         v = attreffect.roll(p, rng)
         v = roll_value(p, rng) if v is None else guard(p, v)
+        v = attreffect.clamp_for(p, getattr(ctx, "_item_class", None), v)
         props = getattr(ctx, "_weapon_props", None)
         if props is not None and not attreffect.observable(p, v, props):
             for _ in range(40):                        # clip / pellets / ammo per shot must work here
@@ -502,9 +544,19 @@ def finish_attributes(ctx, rng, chosen, fam, recipe, mild=False, big=()):
 # attribute class (two would stack into one number), no conflicting/cancelling pair
 # (attreffect.CONFLICTS), at most JOKE_MAX deliberate jokes. No weights, no forced upside/downside.
 N_ATTR = (3, 6)          # stats per weapon, uniform (unchanged range)
+# never a joke (user bug 2026-12-01, air dash on 26114 / 26160): a stat that promises the WIELDER a
+# class ability another class has reads like a real perk that silently doesn't work - extra air
+# jumps (Scout), cloak / disguise (Spy), heal / uber build (Medic's medigun). A joke must be an
+# obvious mismatch about a mechanic the weapon/class visibly lacks ("+30% sentry damage" on a rocket)
+JOKE_NEVER_TAGS = {"scout", "spy", "medigun"}
+JOKE_NEVER_RX = re.compile(r"air_dash|doublejump|scattergun_has_knockback|cloak|disguise|feign|decloak|uber|medigun|"
+                           r"healrate|overheal", re.I)
+# stats customslop_mechanics.smx emulates on CustomSlop weapons (user 2026-12-01; cfg mechanics_plugin, default
+# on): extra air jumps for ANY class while active, scattergun knockback on ANY damage-dealing weapon
+PLUGIN_STATS = {"air_dash_count": "any", "set_scattergun_has_knockback": "damage"}
 # a missing weapon mechanic / class system makes a stat provably inert (no clip -> clip stats do
 # nothing, not a Spy -> no cloak); generic tags ("any", "fire", "unknown") don't, so never jokes
-JOKE_INERT_TAGS = {"spy", "engineer", "medigun", "minigun", "sniperrifle", "scout_or_scattergun", "flame", "airblast",
+JOKE_INERT_TAGS = {"spy", "scout", "engineer", "medigun", "minigun", "sniperrifle", "scout_or_scattergun", "flame", "airblast",
                    "grenade_or_sticky", "rocket", "melee", "clip", "bullets", "projectile", "explosive", "headshot",
                    "backstab", "ammo", "syringe"}
 
@@ -538,13 +590,25 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
         comedy = rng.randint(0, attreffect.JOKE_MAX)
     comedy = min(int(comedy), attreffect.JOKE_MAX)
     ctx._weapon_props = weapon_props(ctx, item_class, classes, base)
+    ctx._item_class = item_class
     every = [p for p in ctx.pool if not p["cls"].startswith(("override_projectile_type", "custom_projectile_model"))]
     vs = lambda p: bool(p.get("vscript") and ctx.cfg.get("vscript_installed"))          # noqa: E731
     cands = every
     if ctx.attr_scope is not None:      # read on this weapon / the active weapon, for this item class
         cands = [p for p in cands if vs(p) or attrscope.works_on(ctx.attr_scope.get(p["cls"]), item_class, ctx.attr_links)]
-    cands = [p for p in cands if vs(p) or attreffect.allowed(p, item_class)]            # reviewed whitelist
-    nd = {id(p): relevance.needs(p, ctx.attr_cat) for p in cands}
+    plugin = ctx.cfg.get("mechanics_plugin", True)
+    dmg_weapon = (item_class or "").lower() not in VR.NO_DAMAGE
+    plug = lambda p: bool(plugin and p["cls"] in PLUGIN_STATS and (PLUGIN_STATS[p["cls"]] == "any" or dmg_weapon))  # noqa: E731
+    if plugin and ctx.attr_scope is not None:         # the plugin makes them work on any item class
+        cands += [p for p in every if plug(p) and p not in cands]
+    cands = [p for p in cands if vs(p) or attreffect.allowed(p, item_class) or
+             (plug(p) and attreffect.SPEC.get(p["name"]) and not p["hidden"] and p.get("desc_text"))]  # reviewed whitelist
+    if plugin and not dmg_weapon:                     # no damage, no knockback to deal
+        cands = [p for p in cands if p["cls"] != "set_scattergun_has_knockback"]
+    # never a stat the live (SDK-based) code reads on the PLAYER on an item of another weapon type:
+    # flame_* / flame size on a non-flamethrower, owner-read medigun stats on a non-healing weapon
+    cands = [p for p in cands if not SIG.leaks(p["cls"], item_class)]
+    nd = {id(p): ("any" if plug(p) else relevance.needs(p, ctx.attr_cat)) for p in cands}
     rel = [p for p in cands if nd[id(p)] in prov]                                        # mechanic exists
     # an override / flag the donor already sets is its identity: don't roll a second one of it
     rel = [p for p in rel if not (p["cls"] in base_cls and p["cls"].startswith(("mod_", "set_", "override")))]
@@ -577,6 +641,19 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
         m = [p for p in rel if p["mvm"] and free(p["cls"])]
         if m:
             take(m[rng.randrange(len(m))])
+    # SIGNATURE stats first (user 2026-12-01: stats tailored to the weapon TYPE): reviewed per entry
+    # in signature.py, so the scope / relevance gates don't apply; values still pass guard() +
+    # signature.check() in finish_attributes. Only "verified" entries unless cfg
+    # signature_allow_untested. Damage-dealing kinds: 1..min(3, want-1); no-damage kinds: most of it.
+    if recipe.get("signature", True) and not recipe.get("algo") == "v1":
+        dmg = (item_class or "").lower() not in VR.NO_DAMAGE
+        for e, v, vi in SIG.pick(ctx, rng, item_class, classes, want - len(chosen), base, hist, free, dmg):
+            p = sig_row(ctx, e, v, vi)
+            chosen.append(p)
+            used.add(p["cls"])
+            used.update(c2 for c2, _, _ in e["extra"])
+            if hist is not None:
+                hist.add("gimmick", SIG.gk(e))
 
     def open_classes(g):
         return sorted(c for c in groups.get(g, {}) if free(c))
@@ -660,6 +737,7 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
         # class at all, or for a mechanic this weapon/class doesn't have ("+30% sentry damage" on a
         # rocket launcher). Marked joke=True in the summary. Added ON TOP of the working stats.
         jp = []
+        sig_cls = SIG.kind_classes(item_class)
         for p in every:
             if p.get("vscript") or not attreffect.SPEC.get(p["name"]) or p["hidden"] or not p.get("desc_text"):
                 continue
@@ -668,6 +746,12 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
                 continue
             works = attrscope.works_on(info, item_class, ctx.attr_links) and attreffect.allowed(p, item_class)
             need = relevance.needs(p, ctx.attr_cat)
+            if SIG.leaks(p["cls"], item_class):
+                continue                                 # read on the player live: not inert
+            if relevance.needs(p, ctx.attr_cat) in JOKE_NEVER_TAGS or JOKE_NEVER_RX.search(p["cls"] or ""):
+                continue                                 # reads like a real class perk
+            if p["cls"] in sig_cls:
+                continue                                 # signature.py: this stat works on this weapon type
             if not works or (need not in prov and need in JOKE_INERT_TAGS):
                 jp.append(p)
         for _ in range(comedy):
@@ -684,6 +768,8 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
         by_name.setdefault(p["name"], p)
     joke_ids = {id(p) for p in jokes}
     for a in out:
+        if a.get("signature"):
+            continue                                     # annotated in finish_attributes
         p = by_name.get(a.get("base_def") or a["name"])
         if p is None:
             continue
@@ -693,6 +779,19 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
         a["group"] = VR.group_of(p)
         a["gimmick"] = VR.gimmick_key(p)
     return base + out
+
+
+def sig_row(ctx, e, v, vi):
+    """A pool-row-shaped dict for a signature entry (finish_attributes emits it)."""
+    if e["pool"]:
+        p = dict(ctx.pool_all[e["pool"]])
+    else:
+        name = ctx.sig_def(e, vi)
+        d = ctx.attr_registry[name]
+        p = dict(name=name, cls=e["cls"], fmt=d["fmt"], effect=d["effect"], hidden=False, desc_text=d["desc_text"],
+                 mvm=False, read_2024=True, in_5205=True, direction="flag", integer=False, weight={})
+    p.update(_sig=e, _sig_value=v, _sig_vi=vi, disposition="signature")
+    return p
 
 
 # display-only / Merc-only / tf2cc-plugin attributes never carried over from a donor
@@ -983,6 +1082,11 @@ def pick_donor(rng, pool, recipe):
 
 
 REVOLVERS = {"tf_weapon_revolver", "tf_weapon_revolver_secondary"}
+# mechanics the live 5205 code gates on the wielding CLASS - only on test-server / in-game evidence.
+# The TF2 SDK gates lunchbox eating to Heavy (Scout drinks), but live TF2C lets EVERY class eat
+# (user 2026-12-01: an Engineer ate a CustomSlop lunchbox in game; TF2C added it for randomizer),
+# so nothing is gated today.
+CLASS_GATED = {}
 
 
 def taunt_plan(ctx, cls, ic, anim_slot=None):
@@ -1014,6 +1118,8 @@ def fits(ctx, donor, slot, ics, own_slot=True):
         if slot not in CLASS_SLOTS[c]:
             continue
         for ic in ics:
+            if ic in CLASS_GATED and c not in CLASS_GATED[ic]:
+                continue
             if ic in REVOLVERS and c != "Spy":
                 keys = {"bucket": "1", "anim_slot": "SECONDARY"}
                 ok = (slot == "secondary" and 1 in slotrule.stock_buckets(c, "secondary")
@@ -1064,12 +1170,20 @@ def cross_fits(ctx, donor, slot):
     return cache[slot]
 
 
+def is_home(donor, cls):
+    """The donor is one of this class's own stock weapons (Merc/tf2cc items have no stock class)."""
+    return donor["src"] not in labels.TF2CC_SRCS and cls.lower() in {c.lower() for c in donor["classes"]}
+
+
 def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=(), cross=False):
     """Tonight's (donor, class) for one slot with the long cooldowns (user 2026-11-28):
     class = the eligible class used least in the last COOLDOWN['class_window'] days (not one already
     used tonight when possible; ties: longest unused, then random); donor = one whose model is
     unused for >= COOLDOWN['model'] days (else the longest unused) and whose item class is unused
-    for >= COOLDOWN['item_class'] days (else the longest unused), then uniformly random."""
+    for >= COOLDOWN['item_class'] days (else the longest unused), then uniformly random.
+    Home vs off-class (user 2026-12-01: off-class "less common, maybe 35%"): with cfg off_class the
+    donor is another class's weapon (or a Merc/tf2cc item, which has no stock class), otherwise one
+    of the class's own; the other side only when that side has no donor fresh off its model cooldown."""
     cd = VR.COOLDOWN
     # cross=True: donors from ANOTHER slot that work natively in this one (cross_fits)
     el = (lambda d: cross_fits(ctx, d, slot)) if cross else (lambda d: eligible(ctx, d))     # noqa: E731
@@ -1086,7 +1200,16 @@ def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=(), cross=F
     best = min(rank(c) for c in cls)
     cl = rng.choice(sorted(c for c in cls if rank(c) == best))
     ds = by_class[cl]
-    ds = VR.cooldown_filter(ds, lambda d: hist.age("model", VR.model_key(d["mp"])), cd["model"])
+    home = [d for d in ds if is_home(d, cl)]
+    away = [d for d in ds if not is_home(d, cl)]
+    # a class's own pool is small (1-9 models per slot), so its models cool down for
+    # home_model_cooldown days instead of the full model cooldown; never both under cooldown
+    hcd = ctx.cfg.get("home_model_cooldown", cd["model"])
+    fresh_home = [d for d in home if hist.age("model", VR.model_key(d["mp"])) >= hcd]
+    if rng.random() >= ctx.cfg.get("off_class", 0.35) and fresh_home:
+        ds = fresh_home
+    else:
+        ds = VR.cooldown_filter(away or home, lambda d: hist.age("model", VR.model_key(d["mp"])), cd["model"])
     ic_of = lambda d: dict(el(d))[cl]                                                                   # noqa: E731
     ds = VR.cooldown_filter(ds, lambda d: hist.age("item_class", VR.type_key(ic_of(d))), cd["item_class"])
     return ds[rng.randrange(len(ds))], cl
@@ -1323,7 +1446,7 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
     it = emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd, itn=itn, item_class=item_class,
               item_keys=recipe.get("_item_keys"))
     frag = '"%d"\n{\n%s}\n' % (defindex, kv.dump(it, 1))
-    own = {n.lower(): dict(integer=False) for n in ctx.attr_registry}
+    own = {n.lower(): dict(integer=False, string=bool(d.get("string"))) for n, d in ctx.attr_registry.items()}
     own["customslop ignite self on attack"] = dict(integer=False)
     serrs = VM.schema_check(frag, ctx.schema_defs, own, ctx.item_classes)
     gate["schema"] = serrs or "ok"
@@ -1622,6 +1745,11 @@ def emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd
                 "mouse_pressed_sound", "drop_sound", "extra_wearable"):
         if d.get(key) is not None:
             it.add(key, d.get(key))
+        elif key == "attach_to_hands" and "v" in outs:
+            # donors without the key (TF2 Classic beta 4 schema) are L4D-style weapon-only models,
+            # as the arms gate assumes (default 2); without it TF2C keeps the base item's stock,
+            # handless viewmodel (2026-11-30: 26118/26125/26155)
+            it.add(key, "2")
     it.add("model_player", "%s/v_%s.mdl" % (mdir, tag) if "v" in outs else d.get("model_player"))
     if "w" in outs:
         it.add("model_world", "%s/w_%s.mdl" % (mdir, tag))

@@ -71,7 +71,10 @@ RULES = [
     (r"(explosion|explosive|blast_dmg_to_self|no_self_blast|damage_blast_push|splash|disable_explosion_falloff)",
      "explosive"),
     # scout
-    (r"(air_dash|scout_doublejump|scattergun)", "scout_or_scattergun"),
+    # extra air jumps exist only for the Scout CLASS (user bug 2026-12-01: 26114 / 26160 had "air dash
+    # count" and players took it for a real perk); scattergun knockback is the scattergun's own
+    (r"(air_dash|scout_doublejump|doublejump)", "scout"),
+    (r"(scattergun)", "scout_or_scattergun"),
     # guns
     (r"(projectile|proj_|centerfire)", "projectile"),
     (r"(clip|reload|deploy_with_empty_clip|auto_fires)", "clip"),
@@ -133,7 +136,7 @@ FAMILY_TAGS = {
     "consumable": set(),
 }
 CLASS_TAGS = {
-    "Engineer": {"engineer"}, "Spy": {"spy"}, "Medic": {"medic_or_any_hit"}, "Scout": {"scout_or_scattergun"},
+    "Engineer": {"engineer"}, "Spy": {"spy"}, "Medic": {"medic_or_any_hit"}, "Scout": {"scout_or_scattergun", "scout"},
 }
 CLIPLESS = {"tf2c_weapon_doubleshotgun", "tf_weapon_minigun", "tf_weapon_flamethrower", "tf_weapon_sniperrifle",
             "tf_weapon_compound_bow"}

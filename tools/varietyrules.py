@@ -227,7 +227,10 @@ class History:
             self.add("class", c, when)
         for a in attrs or ():
             if not a.get("base"):                      # a donor's hidden base behaviour isn't a roll
-                self.add("gimmick", gimmick_key(a.get("cls"), a.get("base_def") or a.get("name")), when)
+                g = a.get("gimmick")
+                if not (isinstance(g, str) and g.startswith("sig:")):     # signature stats: "sig:<cls>"
+                    g = gimmick_key(a.get("cls"), a.get("base_def") or a.get("name"))
+                self.add("gimmick", g, when)
 
     @classmethod
     def from_catalogue(cls, st, today=None):

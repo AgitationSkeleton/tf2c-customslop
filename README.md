@@ -222,7 +222,19 @@ Review mode (`"mode": "review"`) generates into `queue/pending/` for a human ins
    (Scout-only in the engine) gives any class 1 + N air jumps while the weapon is out, and
    "scattergun has knockback" (scattergun-only) pushes victims and the shooter on any weapon, both
    with the TF2 SDK formulas. `tools/apply.py` writes its config,
-   `addons/sourcemod/configs/customslop/mechanics.cfg`, on every apply.
+   `addons/sourcemod/configs/customslop/mechanics.cfg`, on every apply. With `"mechanics_plugin": true`
+   in the config the roller treats both as real stats on any class / damage-dealing weapon.
+
+Weapon-type stats (`tools/signature.py`): every weapon first rolls 1-3 stats tailored to its type
+(medigun heal rate, uber build and length, overheal, uber type; lunchbox bite heal, recharge and
+modes; sticky landmines and charge; impact pipes; burning or piercing arrows; air-burst flares;
+coilgun bounces; Dynamite bomblets; Civilian umbrella boost condition, cooldown and enemy debuffs;
+taser heal; wrench construction...), then fills up from the generic stats. Each entry has its safe
+value range; only entries proven on a test server ("verified" in the table or in
+`analysis/signature_verify.json`) roll unless `"signature_allow_untested": true`.
+`tools/sigtest.py` runs the crash and behaviour tests on an isolated local copy of a TF2C server.
+`"off_class"` / `"home_model_cooldown"`: how often a class gets another class's weapon (0.15 with
+10 days = about 35% of weapons).
 7. Restart hook: in the script that relaunches your servers, add one line before the launch:
    `"<python.exe>" -I "<repo>\tools\nightly.py" apply >> "<repo>\state\nightly.log" 2>&1`
 8. Scheduled task for 02:00: run `<python.exe> -I "<repo>\tools\nightly.py" prepare` directly

@@ -72,7 +72,7 @@ EXCLUDE = [  # (regex on class or name, reason)
 # Standing rule (user 2026-11-20): these are ENGINE/CRASH safety bounds only, never balance caps;
 # ridiculous values in either direction are intended (widened 2026-11-20, engine-tested: extremetest.py).
 GUARDS = [
-    (r"^override_projectile_type(_zoomed)?$", "whitelist", "per-base whitelist of 5205 projectile IDs the base gun fires (bullet 1, rocket 2, pipe 3, sticky 4, syringe 5, flare 6, arrow 8, cannonball 17, nail 31, brick 32, coil 33, mirv 34, dart 39); untested combos stay off until the test-server matrix passes"),
+    (r"^override_projectile_type(_zoomed)?$", "whitelist", "per-base whitelist of 5205 projectile IDs (attreffect.projectile_override_ok): bullet 1, rocket 2, syringe 5, flare 6, nail 31, brick 32, coil 33, dart 39 anywhere; pipe 3 / mirv 34 only on donors with DamageRadius; sticky 4 only on tf_weapon_pipebomblauncher; cannonball 17 removed (fires nothing, research 2026-12-01); arrow 8 untested; untested combos stay off until the test-server matrix passes"),
     (r"^custom_projectile_model$", "list", "only models from analysis/projectile_model_candidates.json (4-40 u, TF2/TF2C content the client already has); rocket/grenade bases only"),
     (r"^mod_projectiles_per_shot$", "clamp", [1, 3]),
     (r"^mult_bullets_per_shot$", "clamp", [0.5, 6.0]),
