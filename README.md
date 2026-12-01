@@ -217,6 +217,12 @@ Review mode (`"mode": "review"`) generates into `queue/pending/` for a human ins
    (`spcomp64 -i <sourcemod>/scripting/include -o customslop.smx plugin/customslop.sp`) and put the
    .smx in `addons/sourcemod/plugins/`. It shows the chat ad and adds the live CustomSlop files to
    the download table. Optional VScript effects: `vscripts/customslop/sv_customslop.nut`.
+   Also build `plugin/customslop_mechanics.sp` the same way. It makes stats the game only honours
+   for one class or weapon type work on the CustomSlop weapons that carry them: "air dash count"
+   (Scout-only in the engine) gives any class 1 + N air jumps while the weapon is out, and
+   "scattergun has knockback" (scattergun-only) pushes victims and the shooter on any weapon, both
+   with the TF2 SDK formulas. `tools/apply.py` writes its config,
+   `addons/sourcemod/configs/customslop/mechanics.cfg`, on every apply.
 7. Restart hook: in the script that relaunches your servers, add one line before the launch:
    `"<python.exe>" -I "<repo>\tools\nightly.py" apply >> "<repo>\state\nightly.log" 2>&1`
 8. Scheduled task for 02:00: run `<python.exe> -I "<repo>\tools\nightly.py" prepare` directly

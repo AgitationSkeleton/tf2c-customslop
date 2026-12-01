@@ -56,6 +56,10 @@ ASSET_DIR = "custom/00customslop"
 LOOSE = "scripts/items/custom_items_game.txt"
 TODAY = "addons/sourcemod/configs/customslop/today.cfg"
 DOWNLOADS = "addons/sourcemod/configs/customslop/downloads.txt"   # the plugin adds these to the download table
+# stats the game honours only for one class / weapon type, emulated by customslop_mechanics.smx on
+# the live CustomSlop weapons that carry them (user 2026-12-01)
+MECH = "addons/sourcemod/configs/customslop/mechanics.cfg"
+MECH_STATS = {"air_dash_count": "air_dash", "set_scattergun_has_knockback": "scattergun_knockback"}
 BASE_VPKS = ["custom/00tf2cc_schema.vpk"]          # non-CustomSlop schema sources, in priority order
 
 
@@ -270,7 +274,7 @@ def merge(base_bytes, live, st, c, for_publish=False):
     defs = {a.get("name").lower(): dict(integer=a.get("stored_as_integer") == "1", set_bonus=a.get("is_set_bonus") == "1",
                                         string=a.get("attribute_type") == "string")
             for _, a in ig.get("attributes").blocks() if a.get("name")}
-    own = {n.lower(): {} for n in st.get("attr_defs", {})}
+    own = {n.lower(): dict(string=bool(d.get("string"))) for n, d in st.get("attr_defs", {}).items()}
     own["customslop ignite self on attack"] = {}
     errs = VM.schema_check(frag_items, defs, own)
     if errs:
@@ -337,6 +341,30 @@ def today_cfg(applied, c):
         "%s (%s)" % (w["name"], "/".join(w["classes"])) for w in applied)) if applied else ""
     return ('"CustomSlop"\n{\n\t"date"\t"%s"\n\t"ad"\t"%s"\n}\n'
             % (dt.date.today().isoformat(), ad.replace('"', "'"))).encode("utf-8")
+
+
+def mechanics_cfg(live):
+    """customslop_mechanics.smx config: per live weapon, the emulated stats it carries."""
+    out = ['"customslop_mechanics"', "{"]
+    for w in sorted(live, key=lambda w: w["defindex"]):
+        try:
+            attrs = json.load(open(os.path.join(ROOT, w["dir"], "summary.json"))).get("attributes") or []
+        except (OSError, ValueError):
+            attrs = []
+        keys = {}
+        for a in attrs:
+            k = MECH_STATS.get(a.get("cls"))
+            if k and not a.get("base"):
+                try:
+                    v = int(round(float(a.get("value"))))
+                except (TypeError, ValueError):
+                    continue
+                if v > 0:
+                    keys[k] = v
+        if keys:
+            out.append('\t"%d"\t{ %s }' % (w["defindex"], " ".join('"%s" "%d"' % kv for kv in sorted(keys.items()))))
+    out.append("}")
+    return ("\n".join(out) + "\n").encode("utf-8")
 
 
 # ------------------------------------------------------------------ transaction
@@ -412,7 +440,7 @@ def apply(server_root, dry=False, fail_after=None, budget=180, verify_only=False
         merged = merge(base_bytes, sorted(live, key=lambda w: w["defindex"]), st, c)
         dl = "".join("%s\n" % p_ for w in sorted(live, key=lambda w: w["defindex"]) for p_ in w["assets"]
                      if p_ not in pending_unpublished(w))         # never offer a file FastDL doesn't have yet
-        plan = {SCHEMA_VPK: None, LOOSE: merged, DOWNLOADS: dl.encode("utf-8")}
+        plan = {SCHEMA_VPK: None, LOOSE: merged, DOWNLOADS: dl.encode("utf-8"), MECH: mechanics_cfg(live)}
         if applied:
             # the chat ad changes only on a night that adds weapons; a night with nothing new keeps
             # the last ad unless it names a weapon that is no longer live
