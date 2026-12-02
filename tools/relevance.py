@@ -27,6 +27,11 @@ RULES = [
      r"mult_patient_overheal_penalty_active|dispenser_can_overheal_active|no_primary_ammo_from_dispensers|"
      r"mod_tranq_onhit|crit_airborne_simple)$", "any"),
     (r"^(headshot_damage_modify|headshot_is_minicrit)$", "headshot"),
+    # balance audit 2026-12-02: read only in CTFWeaponBaseMelee (CanHolster / ItemPreFrame) - inert on guns
+    (r"^self_mark_for_death$", "melee"),
+    # self blast damage / self push force exist only when the weapon's own explosion hurts its wielder
+    # (the generic "_self$" / "mult_dmg" rules below tied them to every weapon)
+    (r"^(blast_dmg_to_self|mult_dmgself_push_force)$", "explosive"),
     (r"^unimplemented_mod_sniper_no_charge$", "sniperrifle"),
     (r"^explosive_bullets$", "bullets"),
     (r"^(bot_|halloween_|hwn_|currency|powerup_|ragdolls_|player_skin|special_taunt|never_override_taunt|"

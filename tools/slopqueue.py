@@ -263,6 +263,8 @@ def cmd_generate(a):
                             donor = None
                     if donor is None:
                         donor, cl = pipeline.plan_weapon(ctx, rng, r["slot"], hist, taken_classes, failed_models)
+                        if donor["slot"] != r["slot"]:   # own slot used up: the class's own weapon from another slot
+                            rx["cross_slot"] = r["slot"]
                     rx.update(donor=donor, **{"class": cl})
                     print("plan", r["slot"], cl, donor["src"], donor["id"], donor["kv"].get("item_class"),
                           VR.model_key(donor["mp"]))

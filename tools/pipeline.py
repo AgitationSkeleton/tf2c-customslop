@@ -53,9 +53,11 @@ import varietyrules as VR  # noqa: E402
 import tauntrules as TR  # noqa: E402
 import attrscope  # noqa: E402
 import attreffect  # noqa: E402
+import balance as BAL  # noqa: E402
 import taunts  # noqa: E402
 import slotrule  # noqa: E402
 import signature as SIG  # noqa: E402
+import effects as FX  # noqa: E402
 from generate import (CLASSES, CLASS_SLOTS, FAMILY, CLIPLESS, BASE_SCHEMA, AF_SCHEMA, load_schema)  # noqa: E402
 
 POOL = os.path.join(ROOT, "analysis", "attribute_pool_5205.json")
@@ -155,7 +157,7 @@ class Ctx:
             def _engine_ok(r):
                 return not any(not x.startswith("no class arms") for x in r.get("reasons", []))
             self.donors = [d for d in self.donors if _engine_ok(self.audit.get("%s:%s" % (d["src"], d["id"]), {}))]
-        self.sounds = sounds_mod.Picker()
+        self.sounds = sounds_mod.Picker(cfg)
         try:
             self.attr_scope, self.attr_links = attrscope.load()
         except Exception:                # no scope analysis: no gate (tools/attrscope.py builds it)
@@ -542,7 +544,8 @@ def finish_attributes(ctx, rng, chosen, fam, recipe, mild=False, big=()):
 # an effect at the rolled value, applies to this item class), its mechanic exists for the wielding
 # class (relevance needs/provides: e.g. cloak only does something for a Spy), one definition per
 # attribute class (two would stack into one number), no conflicting/cancelling pair
-# (attreffect.CONFLICTS), at most JOKE_MAX deliberate jokes. No weights, no forced upside/downside.
+# (attreffect.CONFLICTS), at most JOKE_MAX deliberate jokes. No weights, no forced upside/downside -
+# superseded 2026-12-02 (user): the finished roll is shaped into a power TIER by balance.py (see there).
 N_ATTR = (3, 6)          # stats per weapon, uniform (unchanged range)
 # never a joke (user bug 2026-12-01, air dash on 26114 / 26160): a stat that promises the WIELDER a
 # class ability another class has reads like a real perk that silently doesn't work - extra air
@@ -550,7 +553,10 @@ N_ATTR = (3, 6)          # stats per weapon, uniform (unchanged range)
 # obvious mismatch about a mechanic the weapon/class visibly lacks ("+30% sentry damage" on a rocket)
 JOKE_NEVER_TAGS = {"scout", "spy", "medigun"}
 JOKE_NEVER_RX = re.compile(r"air_dash|doublejump|scattergun_has_knockback|cloak|disguise|feign|decloak|uber|medigun|"
-                           r"healrate|overheal", re.I)
+                           r"healrate|overheal|maxammo|"
+                           # inert downsides that read real on any weapon (balance audit 2026-12-02 gates them
+                           # off as working stats there): not an obvious joke
+                           r"self_mark_for_death|ammo_per_shot|blast_dmg_to_self|dmgself_push_force", re.I)
 # stats customslop_mechanics.smx emulates on CustomSlop weapons (user 2026-12-01; cfg mechanics_plugin, default
 # on): extra air jumps for ANY class while active, scattergun knockback on ANY damage-dealing weapon
 PLUGIN_STATS = {"air_dash_count": "any", "set_scattergun_has_knockback": "damage"}
@@ -654,6 +660,28 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
             used.update(c2 for c2, _, _ in e["extra"])
             if hist is not None:
                 hist.add("gimmick", SIG.gk(e))
+    # AMMO pass (user 2026-12-02: "surprised how conservative customslop has been with clip and
+    # reserve ammo sizes"): clip size had to win the shared "ammo" group against ammo-per-shot,
+    # and reserve ammo (read on the player) never passed the scope gate. Now a gun in a primary /
+    # secondary slot gets, with cfg ammo_stat_chance, a clip and/or reserve stat over their full
+    # working ranges; the reserve stat for ITS OWN slot only, so it only changes its own reserve.
+    if (recipe.get("ammo_pass", True) and slot in ("primary", "secondary") and dmg_weapon
+            and not recipe.get("algo") == "v1" and rng.random() < ctx.cfg.get("ammo_stat_chance", 0.45)):
+        props = ctx._weapon_props or {}
+        names = ["maxammo %s increased" % slot, "maxammo %s reduced" % slot]
+        if props.get("clip"):
+            names += ["clip size bonus", "clip size penalty"]
+        rng.shuffle(names)
+        n_ammo = 2 if rng.random() < ctx.cfg.get("ammo_stat_second", 0.3) else 1
+        by_name = {p["name"]: p for p in ctx.pool}
+        for nm in names:
+            p = by_name.get(nm)
+            if n_ammo <= 0 or len(chosen) >= want or p is None or not free(p["cls"]):
+                continue
+            if attreffect.SPEC.get(nm) is None:
+                continue
+            take(p)
+            n_ammo -= 1
 
     def open_classes(g):
         return sorted(c for c in groups.get(g, {}) if free(c))
@@ -763,6 +791,20 @@ def roll_attributes(ctx, rng, fam, slot, recipe, item_class=None, classes=()):
             used.add(j["cls"])
             jokes.append(j)
     out = finish_attributes(ctx, rng, chosen, fam, recipe)
+    # POWER BUDGET (user 2026-12-02, balance.py): draw a tier, then re-draw values / add real
+    # compensating downsides until the weapon's power lands in the tier's band ('wild' = untouched)
+    joke_names = {p["name"] for p in jokes}
+    for a in out:
+        if not a.get("signature") and (a.get("base_def") or a["name"]) in joke_names:
+            a["joke"] = True
+    if recipe.get("signature", True):
+        sig_c = SIG.candidates(item_class, classes, bool(ctx.cfg.get("signature_allow_untested")), base)
+    else:
+        sig_c = []
+    out = BAL.shape(ctx, rng, out, dict(
+        chosen=chosen, used=used, free=free, hist=hist, fam=fam, item_class=item_class, classes=classes, base=base,
+        floor=floor, pool=[p for g in groups.values() for ds in g.values() for p in ds], sig=sig_c,
+        extra=BAL.extra_entries()), recipe)
     by_name = {}
     for p in chosen:
         by_name.setdefault(p["name"], p)
@@ -1202,17 +1244,48 @@ def plan_weapon(ctx, rng, slot, hist, avoid_classes=(), avoid_models=(), cross=F
     ds = by_class[cl]
     home = [d for d in ds if is_home(d, cl)]
     away = [d for d in ds if not is_home(d, cl)]
-    # a class's own pool is small (1-9 models per slot), so its models cool down for
-    # home_model_cooldown days instead of the full model cooldown; never both under cooldown
-    hcd = ctx.cfg.get("home_model_cooldown", cd["model"])
-    fresh_home = [d for d in home if hist.age("model", VR.model_key(d["mp"])) >= hcd]
-    if rng.random() >= ctx.cfg.get("off_class", 0.35) and fresh_home:
-        ds = fresh_home
+    # user 2026-12-02: a class's OWN weapons first - each own model at most home_weekly_max times in
+    # any 7 days (least used first) - then the class's own weapons from its other slots that work
+    # in this slot, and only then another class's weapon; plus the rare deliberate off-class roll
+    cap = ctx.cfg.get("home_weekly_max", 3)
+    uses = lambda d: hist.count("model", VR.model_key(d["mp"]), 7)                                  # noqa: E731
+    open_home = [d for d in home if uses(d) < cap]
+    want_home = rng.random() >= ctx.cfg.get("off_class", 0.06)
+    if want_home and open_home:
+        least = min(uses(d) for d in open_home)
+        ds = [d for d in open_home if uses(d) == least]
+    elif want_home and cross:
+        # a cross-slot roll that should be home but has no open home donor becomes a normal roll
+        # (the caller catches this) instead of an off-class weapon
+        raise RuntimeError("cross-slot: no home donor for %s" % cl)
+    elif want_home and own_other_slots(ctx, slot, cl, hist, cap, avoid_models):
+        # own slot used up this week: the class's own weapon from another slot (the caller sees
+        # donor["slot"] != slot and makes it a cross-slot weapon)
+        xs = own_other_slots(ctx, slot, cl, hist, cap, avoid_models)
+        least = min(uses(d) for d in xs)
+        xs = [d for d in xs if uses(d) == least]
+        xs = VR.cooldown_filter(xs, lambda d: hist.age("item_class", VR.type_key(dict(cross_fits(ctx, d, slot))[cl])),
+                                cd["item_class"])
+        return xs[rng.randrange(len(xs))], cl
     else:
         ds = VR.cooldown_filter(away or home, lambda d: hist.age("model", VR.model_key(d["mp"])), cd["model"])
     ic_of = lambda d: dict(el(d))[cl]                                                                   # noqa: E731
     ds = VR.cooldown_filter(ds, lambda d: hist.age("item_class", VR.type_key(ic_of(d))), cd["item_class"])
     return ds[rng.randrange(len(ds))], cl
+
+
+def own_other_slots(ctx, slot, cls, hist, cap, avoid_models=()):
+    """The class's OWN weapons from its other slots that work natively in `slot` (cross_fits),
+    each used fewer than `cap` times in the last 7 days."""
+    out = []
+    for d in ctx.donors:
+        if d["slot"] == slot or not is_home(d, cls) or VR.model_key(d["mp"]) in set(avoid_models):
+            continue
+        if hist.count("model", VR.model_key(d["mp"]), 7) >= cap:
+            continue
+        if cls in dict(cross_fits(ctx, d, slot)):
+            out.append(d)
+    return out
 
 
 def choose_classes(ctx, rng, donor, recipe):
@@ -1281,6 +1354,10 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
     projn = next((a["value"].split("/")[-1][:-4].replace("_", " ") for a in attrs if a["cls"] == "custom_projectile_model"), "")
     desc = names.make_description(rng, traits, dict(proj=projn or "something", cls=wrong or "anyone"),
                                   used_names, ninfo, name)
+    # cosmetic effects on top of the stats (tools/effects.py): never counted as stats, no balance
+    fx = FX.roll(cfg, rng, item_class or donor["kv"].get("item_class"), recipe.get("_history"),
+                 [a["name"] for a in attrs] + [a["cls"] for a in attrs])
+    attrs = attrs + fx["attrs"]
     files = os.path.join(out_dir, "files")
     if os.path.exists(out_dir):
         shutil.rmtree(out_dir)
@@ -1425,7 +1502,9 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
     sscript = "".join(sounds_mod.soundscript("customslop.%d.%s" % (defindex, r_), pk, r_) for r_, pk in snd.items())
     open(os.path.join(out_dir, "sounds.txt"), "w", encoding="utf-8").write(sscript)
     # ---- card
-    lines = attrdesc.sort_lines(attrdesc.item_lines([(a["name"], a["value"]) for a in attrs], ctx.defs, ctx.L))
+    lines = attrdesc.sort_lines(attrdesc.item_lines([(a["name"], a["value"]) for a in attrs if not a.get("effect")],
+                                                    ctx.defs, ctx.L))
+    lines.extend(fx["lines"])
     lines.append((desc, "neutral"))
     # item_type_name: a token TF2C itself localises for this item class (labels.py), else a literal
     ic_ = donor["kv"].get("item_class", "")
@@ -1444,7 +1523,7 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
     cimg.save(os.path.join(out_dir, "card.png"))
     # ---- schema fragment
     it = emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd, itn=itn, item_class=item_class,
-              item_keys=recipe.get("_item_keys"))
+              item_keys=recipe.get("_item_keys"), fx_visuals=fx["visuals"])
     frag = '"%d"\n{\n%s}\n' % (defindex, kv.dump(it, 1))
     own = {n.lower(): dict(integer=False, string=bool(d.get("string"))) for n, d in ctx.attr_registry.items()}
     own["customslop ignite self on attack"] = dict(integer=False)
@@ -1462,8 +1541,10 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
                    family=fam, level=level, type_line=type_line,
                    base=dict(src=donor["src"], id=donor["id"], item_class=donor["kv"].get("item_class"),
                              model_player=donor["mp"], model_world=donor["mw"], credit=donor["credit"]),
-                   attributes=[dict(a, line=(attrdesc.line(ctx.defs.get(a["name"].lower(), {}), a["value"], ctx.L) or [None])[0])
+                   attributes=[dict(a, line=a.get("fx_text") if a.get("effect") else
+                                    (attrdesc.line(ctx.defs.get(a["name"].lower(), {}), a["value"], ctx.L) or [None])[0])
                                for a in attrs],
+                   effects=fx["effects"],
                    card_lines=lines, colours=dict(assign=assign, hues=[round(h) for h in hues]),
                    sounds=snd, gate=gate, assets=manifest,
                    recipe={k: v for k, v in recipe.items() if k not in ("donor", "_history", "_base_attrs")},
@@ -1722,7 +1803,7 @@ class _One:
 
 
 def emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd=None, itn=None, item_class=None,
-         item_keys=None):
+         item_keys=None, fx_visuals=None):
     # never carry Merc / tf2cc-only keys onto a non-Merc item (labels.sanitize)
     d = labels.sanitize(donor["kv"], donor["src"], list(classes))
     it = kv.KV()
@@ -1764,6 +1845,11 @@ def emit(defindex, name, desc, donor, slot, classes, attrs, mdir, tag, outs, snd
                      if not (snd and k_.lower().startswith("sound_") and k_.lower()[6:] in snd)]
     for role in (snd or {}):
         vis.add("sound_" + role, "customslop.%d.%s" % (defindex, role))
+    # cosmetic particle overrides (tools/effects.py): replace the donor's own value for the same key
+    if fx_visuals:
+        vis.pairs = [(k_, v_) for k_, v_ in vis.pairs if k_.lower() not in fx_visuals]
+        for k_, v_ in fx_visuals.items():
+            vis.add(k_, v_)
     if vis.pairs:
         it.add("visuals", vis)
     a = kv.KV()

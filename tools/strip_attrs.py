@@ -24,6 +24,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import attrscope as A  # noqa: E402
 import attreffect as E  # noqa: E402
+import effects as FX  # noqa: E402
 import pipeline as P  # noqa: E402
 import kv  # noqa: E402
 import slopqueue as Q  # noqa: E402
@@ -67,6 +68,9 @@ def strip_one(ctx, w, cl, ln, dry, effect=False):
     keep, removed, fixed = [], [], []
     rng0 = random.Random(int(key) * 7 + 1)
     for n, b in at.blocks():
+        if FX.is_effect_attr(n):                  # cosmetic effect layer (effects.py), not a stat
+            keep.append((n, b))
+            continue
         info = cl.get(b.get("attribute_class"))
         ok_ = A.works_on(info, ic, ln)
         p = pool_entry(ctx, n)

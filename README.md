@@ -219,9 +219,13 @@ Review mode (`"mode": "review"`) generates into `queue/pending/` for a human ins
    the download table. Optional VScript effects: `vscripts/customslop/sv_customslop.nut`.
    Also build `plugin/customslop_mechanics.sp` the same way. It makes stats the game only honours
    for one class or weapon type work on the CustomSlop weapons that carry them: "air dash count"
-   (Scout-only in the engine) gives any class 1 + N air jumps while the weapon is out, and
-   "scattergun has knockback" (scattergun-only) pushes victims and the shooter on any weapon, both
-   with the TF2 SDK formulas. `tools/apply.py` writes its config,
+   (Scout-only in the engine) gives any class 1 + N air jumps while the weapon is out: the plugin
+   holds TF_COND_HALLOWEEN_SPEED_BOOST, which `CTFPlayer::CanAirDash()` accepts for any class, so
+   the engine performs Scout's real, client-predicted air dash; the condition's speed / fire-rate /
+   jump side effects are neutralised and it is removed once the dashes are used. "Scattergun has
+   knockback" (scattergun-only) pushes victims and the shooter on any weapon with the TF2 SDK
+   formulas and 0.3 s stun. Needs `tf2classified.smx` and `tf2attributes_tf2c.smx` from
+   SM-TF2Classified-Tools (build with its include folder). `tools/apply.py` writes its config,
    `addons/sourcemod/configs/customslop/mechanics.cfg`, on every apply. With `"mechanics_plugin": true`
    in the config the roller treats both as real stats on any class / damage-dealing weapon.
 
@@ -233,8 +237,30 @@ taser heal; wrench construction...), then fills up from the generic stats. Each 
 value range; only entries proven on a test server ("verified" in the table or in
 `analysis/signature_verify.json`) roll unless `"signature_allow_untested": true`.
 `tools/sigtest.py` runs the crash and behaviour tests on an isolated local copy of a TF2C server.
-`"off_class"` / `"home_model_cooldown"`: how often a class gets another class's weapon (0.15 with
-10 days = about 35% of weapons).
+Planner: a class gets its OWN weapons first, each own model at most `"home_weekly_max"` (3) times
+in any 7 days; then its own weapons from other slots that work there; only then another class's
+weapon. `"off_class"` (0.03) adds a rare deliberate off-class pick: about 5% of weapons overall.
+
+Power budget (`tools/power.py`, `tools/balance.py`, `"balance"` in the config): each weapon's
+power is scored against its stock donor and the weapon is fitted into a randomly drawn tier: weak,
+sidegrade (most), strong (with a real downside), glass cannon (a huge upside paired with a
+downside that hurts how that weapon is used) or wild (anything goes, rare).
+
+Ammo: `"ammo_stat_chance"` gives a gun a clip size and/or reserve ammo stat (its own slot only).
+
+Sounds (`tools/sounds.py`): the index covers every sound a TF2 Classified client mounts (TF2C,
+TF2 and HL2 VPKs, wav and mp3, including class voice lines), with weapon sounds sorted by role
+(shot, reload, empty, deploy, swing, flesh / world hit, explosion...). Each sound role picks a
+matching weapon sound `"sound_role_match"` (65%) of the time, otherwise anything else
+(`"sound_dip_weights"`). mp3 checks need PyAV.
+
+Cosmetic effects (`tools/effects.py`, `"effects_*"`): with `"effects_chance"` a weapon also gets
+1-2 cosmetic effects where they fit: Halloween spells (pumpkin bombs, Halloween fire, exorcism,
+footprints, voices from below - only while the game's Halloween / full-moon holiday is active,
+so off by default via `"effects_allow_holiday": false`), gold / ash / plasma ragdolls, ice
+statues on backstab, jingle or alternate footsteps, melee-hit particles, tracer / explosion /
+muzzle-flash / trail particles and unusual weapon particles. `tools/fxtest.py` is the
+test-server check.
 7. Restart hook: in the script that relaunches your servers, add one line before the launch:
    `"<python.exe>" -I "<repo>\tools\nightly.py" apply >> "<repo>\state\nightly.log" 2>&1`
 8. Scheduled task for 02:00: run `<python.exe> -I "<repo>\tools\nightly.py" prepare` directly

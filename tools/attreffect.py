@@ -13,7 +13,9 @@ Entry fields
          Standing rule (user 2026-11-20): ridiculous values in either direction are intended; a
          range is limited only by engine/crash safety, by the text staying true (sign/side) and by
          the value still doing something (e.g. heals cap at max health/overheal, 3 stored crits
-         max, clip <= 254 = 8-bit network field). None = the generic roller (pipeline.roll_value:
+         max, clip <= 254 = 8-bit network field). Since 2026-12-02 (user) the WEAPON's total power is
+         budgeted afterwards (balance.py tiers: values re-drawn from this same range / downsides
+         added) - ranges here stay the full working range. None = the generic roller (pipeline.roll_value:
          uniform over the class's safety range on the side the text/mechanics require).
   req    regex the weapon's item_class must match for the stat to do anything (on top of the
          attrscope source gate and relevance tags), e.g. bullets-per-shot only on pellet weapons
@@ -39,6 +41,7 @@ FUSE = r"grenadelauncher|cyclops|mirv"
 PIPE = r"grenadelauncher|cyclops"
 FLAME = r"flamethrower"
 SNIPER = r"sniperrifle"
+MELEE = r"bat|bottle|fireaxe|club|shovel|bonesaw|saxxy|fists|knife|wrench|sword|umbrella|scythe|anchor|chains|taser"
 
 
 def ok(lo=None, hi=None, req=None, base=None, note=""):
@@ -108,19 +111,30 @@ SPEC = {
     "no damage falloff over distance": ok(1, 1),
     "dmg pierces resists absorbs": ok(1, 1),
     "Set DamageType Ignite": ok(1, 1),
-    "self mark for death": ok(1, 1),
+    # read only in CTFWeaponBaseMelee::CanHolster / ItemPreFrame (balance audit 2026-12-02: rolled inert on guns)
+    "self mark for death": ok(1, 1, req=MELEE),
     "explosive bullets": ok(1, 1, req=r"shotgun|scattergun|pistol|smg|revolver|minigun|sniperrifle|nailgun"),
     # ---- fire rate / clip / ammo -----------------------------------------------------------
     "fire rate bonus": ok(),
     "fire rate penalty": ok(),
-    "melee attack rate bonus": ok(),
+    # text says "melee attack speed": melee only (balance audit 2026-12-02: it rolled on shotguns / pistols)
+    "melee attack rate bonus": ok(req=MELEE),
     "fire rate bonus with reduced health": ok(0.08, 0.95, note="multiplier at 10% health; 1 (old roll) = no effect"),
     "clip size bonus": ok(1.05, 20.0, base="clip"),
     "clip size penalty": ok(0.05, 0.95, base="clip"),
+    # reserve ammo (user 2026-12-02: clip / reserve should fluctuate more). Read on the PLAYER
+    # (wearer scope), so only rolled by pipeline's ammo pass on a weapon IN that slot, where it only
+    # ever changes this weapon's own reserve; m_iAmmo is an unsigned varint (no 1023 cap)
+    "maxammo primary increased": ok(1.1, 10.0, note="ammo pass only, primary weapons"),
+    "maxammo primary reduced": ok(0.05, 0.9, note="ammo pass only, primary weapons"),
+    "maxammo secondary increased": ok(1.1, 10.0, note="ammo pass only, secondary weapons"),
+    "maxammo secondary reduced": ok(0.05, 0.9, note="ammo pass only, secondary weapons"),
     "Reload time decreased": ok(),
     "Reload time increased": ok(),
     "faster reload rate": ok(),
-    "mod ammo per shot": ok(2, 200, note="ammo per shot override (old roll 5-30 emptied the clip in one shot)"),
+    # CTFWeaponBaseGun::FireProjectile / coilgun only: the flamethrower spends ammo per second (mult_flame_ammopersec)
+    "mod ammo per shot": ok(2, 200, req=r"^(?!.*flamethrower)",
+                            note="ammo per shot override (old roll 5-30 emptied the clip in one shot)"),
     "bullets per shot bonus": ok(1.05, 6.0, req=PELLETS, note="int hook: single-bullet weapons would round back to 1"),
     "spread penalty": ok(),
     "weapon spread bonus": ok(),

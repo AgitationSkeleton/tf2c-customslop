@@ -136,9 +136,15 @@ GROUPS = [   # (group, regex on attribute class + definition name); first match 
 ]
 CORE_GROUPS = {"damage", "rate", "ammo", "shot"}
 # weapons that never deal damage: only stats about the wielder / their own mechanic apply
-NO_DAMAGE = {"tf_weapon_medigun", "tf_weapon_lunchbox", "tf_weapon_buff_item", "tf_weapon_jar", "tf2c_weapon_heallauncher"}
+NO_DAMAGE = {"tf_weapon_medigun", "tf_weapon_lunchbox", "tf_weapon_lunchbox_drink", "tf_weapon_buff_item", "tf_weapon_jar",
+             "tf_weapon_jar_milk", "tf_weapon_jar_gas", "tf2c_weapon_heallauncher"}
 NO_DAMAGE_GROUPS = {"sustain", "defence", "mobility", "special", "misc"}
-ON_HIT_RX = re.compile(r"on hit|onhit|on kill|on_kill|on miss|vs burning|vs_burning", re.I)
+# on hit / kill / miss / attack / self-damage stats: never real stats on a NO_DAMAGE weapon (balance audit
+# 2026-12-02: self blast damage, self push force, self mark for death (melee-only read) and on-attack
+# self knockback (CTFWeaponBaseGun::FireProjectile - mediguns / lunchboxes never call it) rolled there)
+ON_HIT_RX = re.compile(r"on hit|onhit|on_hit|on direct hit|on kill|on_kill|on miss|vs burning|vs_burning|"
+                       r"self_knockback|self knockback|dmgself|dmg to self|dmg_to_self|self blast|self_blast|"
+                       r"mark for death|mark_for_death|ammo per shot|ammo_per_shot", re.I)
 # near-duplicate stats share a key, so one cooldown covers every variant of a gimmick
 GIMMICK_KEYS = [
     ("airborne_crit", r"airborne"),
@@ -226,6 +232,9 @@ class History:
         for c in classes or ():
             self.add("class", c, when)
         for a in attrs or ():
+            if a.get("effect"):                        # cosmetic effect (effects.py): its own cooldown kind
+                self.add("effect", a["effect"], when)
+                continue
             if not a.get("base"):                      # a donor's hidden base behaviour isn't a roll
                 g = a.get("gimmick")
                 if not (isinstance(g, str) and g.startswith("sig:")):     # signature stats: "sig:<cls>"
@@ -250,6 +259,8 @@ class History:
                     summ = {}
             h.add_weapon(b.get("model_player"), summ.get("item_class") or b.get("item_class"),
                          list(w.get("classes") or {}), summ.get("attributes"), day)
+            for fx in summ.get("effects") or ():       # visuals effects have no attribute row
+                h.add("effect", fx.get("key"), day)
         return h
 
 
