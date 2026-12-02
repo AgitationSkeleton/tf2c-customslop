@@ -256,8 +256,8 @@ matching weapon sound `"sound_role_match"` (65%) of the time, otherwise anything
 
 Cosmetic effects (`tools/effects.py`, `"effects_*"`): with `"effects_chance"` a weapon also gets
 1-2 cosmetic effects where they fit: Halloween spells (pumpkin bombs, Halloween fire, exorcism,
-footprints, voices from below - only while the game's Halloween / full-moon holiday is active,
-so off by default via `"effects_allow_holiday": false`), gold / ash / plasma ragdolls, ice
+footprints, voices from below - read only while the game's Halloween / full-moon holiday is active;
+customslop_mechanics keeps tf_item_based_forced_holiday at Full Moon so they work with any forced holiday), gold / ash / plasma ragdolls, ice
 statues on backstab, jingle or alternate footsteps, melee-hit particles, tracer / explosion /
 muzzle-flash / trail particles and unusual weapon particles. `tools/fxtest.py` is the
 test-server check.

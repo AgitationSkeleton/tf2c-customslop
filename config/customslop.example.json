@@ -31,7 +31,7 @@
  "effects_max": 2,
  "effects_cooldown_days": 7,
  "effects_allow_client_only": true,
- "effects_allow_holiday": false,
+ "effects_allow_holiday": true,
  "effects_allow_untested": false,
  "effects_disabled": [],
  "multi": 0.10,

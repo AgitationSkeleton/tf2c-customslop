@@ -40,8 +40,19 @@
  *    -300, +50 up) with the same 0.3 s stun. The victim push is server-side in the game too; the
  *    shooter's push is client-predicted in the game, here the server applies it.
  *    Scatterguns are left to the engine.
+ *  - Halloween SPELL attributes (pumpkin explosions, green flames, death ghosts, footprints, voices
+ *    from below) are read only while TF_IsHolidayActive(kHoliday_HalloweenOrFullMoon)
+ *    (tf_gamerules.cpp, shared: server AND client). That function ORs two replicated cvars:
+ *    tf_forced_holiday (left as the server has it, e.g. 11 April Fools) and
+ *    tf_item_based_forced_holiday. With customslop_spells_holiday 1 the plugin keeps the latter
+ *    at kHoliday_FullMoon (8): "Halloween or full moon" becomes true for server and clients while
+ *    kHoliday_Halloween (pure Halloween content) and the forced holiday stay as they are. The only
+ *    reset of that cvar in the code (Eternaween auto-disable) applies to value 2, not 8. Full moon
+ *    also enables the Halloween vision filter on Halloween-only item visuals and Halloween paint
+ *    overrides. Tested on 5205: holiday 9 active, 11 still active, 2 inactive, kept across
+ *    changelevel. The plugin only writes the cvar when it is 0 or its own 8.
  * Needs (TF2 Classified): tf2classified.smx (TF2_AddCondition/RemoveCondition/StunPlayer,
- * TF2C_GetCondDuration) and tf2attributes_tf2c.smx (TF2Attrib_RemoveByName).
+ * TF2C_GetCondDuration) and tf2attributes_tf2c.smx (TF2Attrib_SetByName).
  */
 #include <sourcemod>
 #include <sdktools>
@@ -53,7 +64,8 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-#define PLUGIN_VERSION "1.1.0"
+#define PLUGIN_VERSION "1.2.0"
+#define HOLIDAY_FULLMOON 8                   // kHoliday_FullMoon
 #define CFG "configs/customslop/mechanics.cfg"
 #define DASH_Z 268.3281572999747
 #define SCOUT 1                       // m_iClass
@@ -76,7 +88,7 @@ public Plugin myinfo =
 
 StringMap g_hAirDash;          // "defindex" -> extra air dashes
 StringMap g_hKnockback;        // "defindex" -> 1
-ConVar g_cvEnabled, g_cvDebug;
+ConVar g_cvEnabled, g_cvDebug, g_cvSpells;
 bool g_bDashCond[MAXPLAYERS + 1];        // we gave this player condition 72
 int g_iLastAirDash[MAXPLAYERS + 1];
 bool g_bSelfPushed[MAXPLAYERS + 1];
@@ -91,6 +103,9 @@ public void OnPluginStart()
 	g_cvEnabled = CreateConVar("customslop_mechanics_enabled", "1", "Emulate class/weapon-only CustomSlop stats", _, true, 0.0, true, 1.0);
 	g_cvDebug = CreateConVar("customslop_mechanics_debug", "0", "Log every emulated mechanic", _, true, 0.0, true, 1.0);
 	CreateConVar("customslop_mechanics_version", PLUGIN_VERSION, "CustomSlop mechanics version", FCVAR_NOTIFY | FCVAR_DONTRECORD);
+	g_cvSpells = CreateConVar("customslop_spells_holiday", "1", "Keep tf_item_based_forced_holiday at Full Moon (8) so Halloween spell attributes work, whatever tf_forced_holiday is (e.g. April Fools). 0 = put it back to 0.", _, true, 0.0, true, 1.0);
+	g_cvSpells.AddChangeHook(OnSpellsChanged);
+	CreateTimer(30.0, Timer_Holiday, _, TIMER_REPEAT);
 	RegAdminCmd("sm_customslop_mechanics_reload", Cmd_Reload, ADMFLAG_CONFIG, "Re-read mechanics.cfg");
 	RegAdminCmd("sm_customslop_mechanics_testjump", Cmd_TestJump, ADMFLAG_ROOT, "Test: make a player jump, release, then press jump in mid-air 3 times");
 	HookEvent("player_spawn", Event_Reset, EventHookMode_Post);
@@ -115,6 +130,35 @@ public void OnPluginEnd()
 public void OnMapStart()
 {
 	LoadConfig();
+}
+
+public void OnConfigsExecuted()
+{
+	ApplyHoliday();
+}
+
+public void OnSpellsChanged(ConVar cv, const char[] oldValue, const char[] newValue)
+{
+	ApplyHoliday();
+}
+
+public Action Timer_Holiday(Handle timer)
+{
+	ApplyHoliday();
+	return Plugin_Continue;
+}
+
+/** tf_item_based_forced_holiday = Full Moon while spells are wanted; never overrides another value. */
+void ApplyHoliday()
+{
+	ConVar h = FindConVar("tf_item_based_forced_holiday");
+	if (h == null)
+		return;
+	int cur = h.IntValue;
+	if (g_cvSpells.BoolValue && cur == 0)
+		h.IntValue = HOLIDAY_FULLMOON;
+	else if (!g_cvSpells.BoolValue && cur == HOLIDAY_FULLMOON)
+		h.IntValue = 0;
 }
 
 public void OnClientPutInServer(int client)
