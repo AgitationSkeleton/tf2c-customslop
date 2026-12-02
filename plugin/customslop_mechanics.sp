@@ -106,6 +106,7 @@ public void OnPluginStart()
 	g_cvSpells = CreateConVar("customslop_spells_holiday", "1", "Keep tf_item_based_forced_holiday at Full Moon (8) so Halloween spell attributes work, whatever tf_forced_holiday is (e.g. April Fools). 0 = put it back to 0.", _, true, 0.0, true, 1.0);
 	g_cvSpells.AddChangeHook(OnSpellsChanged);
 	CreateTimer(30.0, Timer_Holiday, _, TIMER_REPEAT);
+	RegAdminCmd("sm_spelltest", Cmd_SpellTest, ADMFLAG_CHEATS, "sm_spelltest [pumpkin|fire|ghosts|voices|footsteps|all|off] [target] - put Halloween spells on a player's current weapons / player to check them in game (until respawn/resupply)");
 	RegAdminCmd("sm_customslop_mechanics_reload", Cmd_Reload, ADMFLAG_CONFIG, "Re-read mechanics.cfg");
 	RegAdminCmd("sm_customslop_mechanics_testjump", Cmd_TestJump, ADMFLAG_ROOT, "Test: make a player jump, release, then press jump in mid-air 3 times");
 	HookEvent("player_spawn", Event_Reset, EventHookMode_Post);
@@ -146,6 +147,67 @@ public Action Timer_Holiday(Handle timer)
 {
 	ApplyHoliday();
 	return Plugin_Continue;
+}
+
+static const char g_sWeaponSpells[][] = { "SPELL: Halloween pumpkin explosions", "SPELL: Halloween green flames", "SPELL: Halloween death ghosts" };
+
+/** Spell attribute on every weapon the player holds (slots 0-2). */
+void WeaponSpell(int client, const char[] name, bool on)
+{
+	for (int slot = 0; slot <= 2; slot++)
+	{
+		int w = GetPlayerWeaponSlot(client, slot);
+		if (w <= MaxClients)
+			continue;
+		if (on)
+			TF2Attrib_SetByName(w, name, 1.0);
+		else
+			TF2Attrib_RemoveByName(w, name);
+	}
+}
+
+public Action Cmd_SpellTest(int client, int args)
+{
+	char what[16], arg[64];
+	GetCmdArg(1, what, sizeof(what));
+	if (!what[0])
+		strcopy(what, sizeof(what), "all");
+	int target = client;
+	if (args >= 2)
+	{
+		GetCmdArg(2, arg, sizeof(arg));
+		target = FindTarget(client, arg, false, false);
+	}
+	if (target <= 0 || !IsClientInGame(target) || !IsPlayerAlive(target))
+	{
+		ReplyToCommand(client, "[CustomSlop] sm_spelltest needs a living player (or a target)");
+		return Plugin_Handled;
+	}
+	bool off = StrEqual(what, "off", false), all = StrEqual(what, "all", false) || off;
+	if (all || StrEqual(what, "pumpkin", false))
+		WeaponSpell(target, g_sWeaponSpells[0], !off);
+	if (all || StrEqual(what, "fire", false))
+		WeaponSpell(target, g_sWeaponSpells[1], !off);
+	if (all || StrEqual(what, "ghosts", false))
+		WeaponSpell(target, g_sWeaponSpells[2], !off);
+	if (all || StrEqual(what, "voices", false))
+	{
+		if (off)
+			TF2Attrib_RemoveByName(target, "SPELL: Halloween voice modulation");
+		else
+			TF2Attrib_SetByName(target, "SPELL: Halloween voice modulation", 1.0);
+	}
+	if (all || StrEqual(what, "footsteps", false))
+	{
+		if (off)
+			TF2Attrib_RemoveByName(target, "SPELL: set Halloween footstep type");
+		else
+			TF2Attrib_SetByName(target, "SPELL: set Halloween footstep type", 2.0);    // Headless Horseshoes
+	}
+	ConVar h = FindConVar("tf_item_based_forced_holiday");
+	ReplyToCommand(client, "[CustomSlop] spells %s for %N (tf_item_based_forced_holiday %d; spells need 8 or a Halloween holiday)",
+		off ? "removed" : what, target, h != null ? h.IntValue : -1);
+	return Plugin_Handled;
 }
 
 /** tf_item_based_forced_holiday = Full Moon while spells are wanted; never overrides another value. */
