@@ -46,6 +46,7 @@ import regions as REG  # noqa: E402
 import sounds as sounds_mod  # noqa: E402
 import validate_model as VM  # noqa: E402
 import vmrender as VMR  # noqa: E402
+import worldmodel as WMOD  # noqa: E402
 import iconfit as IF  # noqa: E402
 import labels  # noqa: E402
 import relevance  # noqa: E402
@@ -1477,6 +1478,21 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
                                       '\t"$translucent" 1\n\t"$vertexcolor" 1\n\t"$ignorez" 1\n}\n' % tag)
     ok_icon, why_icon = VM.vtf_check(open(ip, "rb").read())
     gate["icon_vtf"] = (ok_icon, why_icon)
+    # ---- world model for donors without one (b4 Battle Knife / per-class shotguns): without it 5205
+    # uses the view model in third person and for drops (no .phy -> the drop hangs frozen in the air;
+    # the knife's weapon_bone frame is not the knife world-model frame). tools/worldmodel.py. Made
+    # after the icon, so icons are unchanged.
+    # (L4D-style view models only, attach_to_hands 2, with a weapon_bone mesh: fists etc. are skipped)
+    if "v" in outs and "w" not in outs and int(donor["kv"].get("attach_to_hands") or 2) == 2             and WMOD.weapon_frame(S.load(outs["v"])) is not None:
+        rel_w = "%s/w_%s.mdl" % (mdir, tag)
+        ref = world_reference(ctx, item_class) or world_reference(ctx, donor["kv"].get("item_class"))
+        gate["world_synth"] = WMOD.synthesize(outs["v"], files, rel_w, ref)
+        outs["w"] = os.path.join(files, rel_w.replace("/", os.sep))
+        gate["engine"]["w"] = VM.engine_checks(outs["w"], files, ctx.fs, None)
+        gate["world_check"] = WMOD.check(outs["w"], ref)
+        bad = [n for n, (ok, _) in list(gate["engine"]["w"].items()) + list(gate["world_check"].items()) if not ok]
+        if bad:
+            raise RuntimeError("synthesised world model failed: %s" % bad)
     # ---- size cap (everything a client downloads for this weapon, bz2 as FastDL serves it)
     import bz2
     import hashlib
@@ -1551,6 +1567,16 @@ def make_weapon(ctx, defindex, rng, out_dir, recipe=None, used_names=None):
                    asset_bytes=sum(m_["bytes"] for m_ in manifest), asset_bz2=bz_total)
     json.dump(summary, open(os.path.join(out_dir, "summary.json"), "w"), indent=1, default=str)
     return summary
+
+
+def world_reference(ctx, item_class):
+    """Stock TF2C world model of an item class (tools/worldmodel.py), cached on the context."""
+    cache = ctx.__dict__.setdefault("_world_refs", {})
+    if item_class not in cache:
+        sch = load_schema(BASE_SCHEMA)
+        pf = {k_.lower(): b_ for k_, b_ in sch.get("prefabs").blocks()} if sch.get("prefabs") else {}
+        cache[item_class] = WMOD.reference_for(ctx.fs, sch.get("items").blocks(), pf, item_class, labels._eff)
+    return cache[item_class]
 
 
 def styled_icon(ctx, donor, fam, outs, files, fallback_img):

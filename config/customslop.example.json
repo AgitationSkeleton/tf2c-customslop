@@ -14,6 +14,7 @@
  "home_weekly_max": 3,
  "ammo_stat_chance": 0.45,
  "ammo_stat_second": 0.3,
+ "studiomdl_exe": "C:/path/to/SourceSDK2013/bin/studiomdl.exe",
  "mechanics_plugin": true,
  "signature_allow_untested": false,
  "sound_role_match": 0.65,
